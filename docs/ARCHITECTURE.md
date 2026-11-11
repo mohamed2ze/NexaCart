@@ -353,7 +353,7 @@ For a real provider, add signature-verified webhooks, provider event IDs with a 
 - **Logout:** inserts the current `jti` into `revoked_tokens` using PostgreSQL `ON CONFLICT DO NOTHING`. The insert is idempotent at the database level, but a revoked token is rejected by the validator, so repeating logout with the same token returns `401`. A scheduled job removes expired rows.
 - **Statelessness:** no HTTP session or auth cookie; CSRF disabled as a consequence. This must be revisited if cookie authentication is introduced.
 - **CORS:** explicit origins from configuration; no wildcard. Allowed headers are `Authorization`, `Content-Type`, and `Idempotency-Key`; `Location` is exposed.
-- **Rate limiting:** fixed-window in-memory limiter for login/register keyed by remote address and path. Suitable for a single instance only.
+- **Rate limiting:** fixed-window in-memory limiter for POST login/register keyed by servlet remote address and canonical path. Percent-encoded and matrix-parameter variants share the endpoint's bucket; login and registration have separate buckets. `X-Forwarded-For` is not trusted. Suitable for a single instance only.
 - **Ownership:** service-level checks; cross-customer reads return 404.
 - **Review eligibility:** only a customer with a `DELIVERED` order containing the product may create a review, and there is at most one review per customer/product. Ownership-protected updates/deletes return 404.
 - **Admin safeguards:** administrators cannot demote or disable their own account, and the last enabled administrator cannot be removed.

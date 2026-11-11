@@ -33,7 +33,7 @@ Read [API](API.md) when changing the HTTP contract and [Configuration and operat
 
 ## Documents
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — component map, ER diagram, order/payment flows, consistency model, and trade-offs.
+- [ARCHITECTURE.md](ARCHITECTURE.md) — component map, ER diagram, order/payment flows, consistency model, authentication rate-limit keys, and trade-offs.
 - [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) — directory tree, responsibilities, naming conventions, generated files, and where to add functionality.
 - [DEVELOPMENT.md](DEVELOPMENT.md) — local workflow, feature checklist, transaction rules, testing guide, and build verification.
 - [API.md](API.md) — authentication workflow, endpoint reference, HTTP status semantics, error codes, and examples.

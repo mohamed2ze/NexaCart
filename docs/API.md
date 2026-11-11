@@ -66,7 +66,7 @@ The login response includes the token, its expiry, and the safe user profile:
 
 CORS only allows origins configured through `NEXACART_CORS_ALLOWED_ORIGINS`. The API allows the methods `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, and `OPTIONS`; the headers `Authorization`, `Content-Type`, and `Idempotency-Key`; and exposes the `Location` response header. Credentials are not allowed.
 
-Login and registration share a fixed-window rate limit keyed by remote address and request path. The default is 10 requests per 60 seconds per endpoint. A blocked request returns `429` with `RATE_LIMIT_EXCEEDED` and a `Retry-After` header. The limiter is in-memory and per instance; integration tests disable it.
+POST login and registration requests have a fixed-window rate limit keyed by servlet remote address and canonical request path. The default is 10 requests per 60 seconds per endpoint, with separate buckets for login and registration. Percent-encoded and matrix-parameter spellings of an endpoint share its bucket; `X-Forwarded-For` does not select the client address. A blocked request returns `429` with `RATE_LIMIT_EXCEEDED` and a `Retry-After` header. The limiter is in-memory and per instance; integration tests disable it.
 
 ## Endpoint reference
 
