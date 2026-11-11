@@ -40,9 +40,11 @@ The app refuses to start if `NEXACART_JWT_SECRET` is missing, is not valid Base6
 | `NEXACART_FREE_SHIPPING_THRESHOLD` | No | `100.00` | Free-shipping subtotal threshold. |
 | `NEXACART_CURRENCY` | No | `USD` | ISO currency code stored on orders/payments. |
 | `NEXACART_PAYMENT_SIMULATOR_ENABLED` | No | `false` (`true` in `dev`) | Enables the development payment simulator. Ignored in `prod`/`production`, where it is always blocked. |
-| `NEXACART_RATE_LIMIT_ENABLED` | No | `true` | Enables auth-endpoint rate limiting. |
+| `NEXACART_RATE_LIMIT_ENABLED` | No | `true` | Enables both auth-endpoint IP limiting and failed-login account throttling. |
 | `NEXACART_RATE_LIMIT_MAX_ATTEMPTS` | No | `10` | Requests per IP and endpoint per window. |
-| `NEXACART_RATE_LIMIT_WINDOW_SECONDS` | No | `60` | Fixed window length. |
+| `NEXACART_RATE_LIMIT_WINDOW_SECONDS` | No | `60` | IP limiter fixed window length in seconds. |
+| `NEXACART_RATE_LIMIT_ACCOUNT_MAX_ATTEMPTS` | No | `5` | Failed logins per normalized email per window; `0` disables account throttling only. |
+| `NEXACART_RATE_LIMIT_ACCOUNT_WINDOW_SECONDS` | No | `900` | Account failure window length in seconds. |
 | `NEXACART_SEED_ENABLED` | No | `false` (`true` in `dev`) | Enables the dev-only seeder. |
 | `NEXACART_SEED_CUSTOMER_PASSWORD` | No | `Customer123!` in `dev` | Password for seeded customers. Development only. |
 | `NEXACART_ADMIN_EMAIL` | No | `admin@nexacart.local` | Development administrator email. |
@@ -55,6 +57,14 @@ The application refuses to start without a valid JWT secret. Compose forwards th
 Compose does not forward every variable in this table. In particular, `DB_POOL_SIZE` and `NEXACART_OPENAPI_ENABLED` are not in the `app` service environment; add them to `compose.yaml` if they must be set for the container. The app container always listens on port `8080`; `APP_PORT` only changes the host-side mapping. Use `SERVER_PORT` when running the JAR directly.
 
 For frontend integration, CORS allows only the configured origins, the methods `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`OPTIONS`, the headers `Authorization`, `Content-Type`, and `Idempotency-Key`, and exposes `Location`. Credentials are disabled. See the [API guide](API.md#cors-and-rate-limiting).
+
+## Authentication rate limiting
+
+POST login and registration requests use separate IP/endpoint windows, keyed by servlet `getRemoteAddr()` and canonical path. Encoded and matrix-parameter variants do not create new buckets. `X-Forwarded-For` is ignored; behind a proxy, the servlet remote address may be the proxy's address and clients may share its bucket.
+
+Login additionally tracks failures by trimmed, lower-case email across IP addresses. The default allows five failures in a 900-second window, then blocks subsequent attempts until that window expires. Unknown emails, wrong passwords, and disabled accounts count alike. Successful login before exhaustion clears the counter. Blocked requests do not restart or extend the window.
+
+Both limiters return `429 RATE_LIMIT_EXCEEDED` with `Retry-After`. Account throttling reports the remaining window duration. `NEXACART_RATE_LIMIT_ENABLED=false` disables both; an account maximum of `0` disables only account throttling. Compose forwards both account settings. State is in-memory and per instance, is lost on restart, and is disabled by the test profile; use shared storage or a gateway for a distributed deployment.
 
 ## Database setup and migrations
 
@@ -178,7 +188,7 @@ Use the **Authorize** button in Swagger UI with a token from the login endpoint.
 - JPA parameter binding and specification predicates avoid string-concatenated SQL.
 - Central exception handling returns stable error codes without stack traces.
 - Actuator exposes only health and info; health details are hidden.
-- Login and registration have a single-instance fixed-window IP rate limit.
+- Login and registration have a single-instance fixed-window IP rate limit; login also limits failed attempts per normalized email.
 - Logs do not include passwords or bearer tokens.
 - Database `clean` is disabled and Flyway migrations own schema changes.
 

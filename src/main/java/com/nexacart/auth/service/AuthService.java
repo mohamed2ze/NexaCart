@@ -6,6 +6,7 @@ import com.nexacart.auth.dto.RegisterRequest;
 import com.nexacart.auth.repository.RevokedTokenRepository;
 import com.nexacart.common.exception.ApiException;
 import com.nexacart.security.JwtService;
+import com.nexacart.security.LoginAttemptLimiter;
 import com.nexacart.user.dto.UserResponse;
 import com.nexacart.user.entity.Role;
 import com.nexacart.user.entity.User;
@@ -26,18 +27,21 @@ public class AuthService {
     private final RevokedTokenRepository revokedTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final LoginAttemptLimiter loginAttemptLimiter;
     private final String dummyPasswordHash;
 
     public AuthService(
             UserRepository userRepository,
             RevokedTokenRepository revokedTokenRepository,
             PasswordEncoder passwordEncoder,
-            JwtService jwtService
+            JwtService jwtService,
+            LoginAttemptLimiter loginAttemptLimiter
     ) {
         this.userRepository = userRepository;
         this.revokedTokenRepository = revokedTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.loginAttemptLimiter = loginAttemptLimiter;
         this.dummyPasswordHash = passwordEncoder.encode("dummy-password-never-used-123");
     }
 
@@ -60,12 +64,15 @@ public class AuthService {
     @Transactional(readOnly = true)
     public AuthResponse login(LoginRequest request) {
         String email = normalizeEmail(request.email());
+        loginAttemptLimiter.checkAllowed(email);
         User user = userRepository.findByEmailIgnoreCase(email).orElse(null);
         String hash = user == null ? dummyPasswordHash : user.getPasswordHash();
         boolean passwordMatches = passwordEncoder.matches(request.password(), hash);
         if (user == null || !passwordMatches || !user.isEnabled()) {
+            loginAttemptLimiter.recordFailure(email);
             throw ApiException.unauthorized("INVALID_CREDENTIALS", "Invalid email or password");
         }
+        loginAttemptLimiter.recordSuccess(email);
         JwtService.IssuedToken issuedToken = jwtService.issue(user);
         return new AuthResponse(
                 issuedToken.token(),

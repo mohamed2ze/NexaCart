@@ -45,6 +45,7 @@
         {
           "name": "Login customer",
           "request": {
+            "description": "Subject to the per-IP limit and a failed-login limit per normalized email (default: five failures in 900 seconds). Exhausted limits return 429 RATE_LIMIT_EXCEEDED; honor Retry-After before retrying.",
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/auth/login",
@@ -68,6 +69,7 @@
         {
           "name": "Login admin",
           "request": {
+            "description": "Subject to the same per-IP and per-email failed-login limits as customer login. Exhausted limits return 429 RATE_LIMIT_EXCEEDED; honor Retry-After before retrying.",
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/auth/login",

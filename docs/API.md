@@ -68,6 +68,8 @@ CORS only allows origins configured through `NEXACART_CORS_ALLOWED_ORIGINS`. The
 
 POST login and registration requests have a fixed-window rate limit keyed by servlet remote address and canonical request path. The default is 10 requests per 60 seconds per endpoint, with separate buckets for login and registration. Percent-encoded and matrix-parameter spellings of an endpoint share its bucket; `X-Forwarded-For` does not select the client address. A blocked request returns `429` with `RATE_LIMIT_EXCEEDED` and a `Retry-After` header. The limiter is in-memory and per instance; integration tests disable it.
 
+Login also limits failed attempts per normalized email (trimmed and lower-cased), across client IP addresses. By default, five failures within a 900-second window cause subsequent attempts to return `429 RATE_LIMIT_EXCEEDED` with the remaining window duration in `Retry-After`. Unknown emails, wrong passwords, and disabled accounts all count as failures. A successful login before the limit is reached clears that email's counter; blocked requests do not extend the window. Both limiters are per instance and controlled by `NEXACART_RATE_LIMIT_ENABLED`; set `NEXACART_RATE_LIMIT_ACCOUNT_MAX_ATTEMPTS=0` to disable only account throttling. See [Configuration and operations](OPERATIONS.md#authentication-rate-limiting) for settings.
+
 ## Endpoint reference
 
 All paths below are relative to `/api/v1`.
@@ -77,7 +79,7 @@ All paths below are relative to `/api/v1`.
 | Method and path | Access | Success | Notes |
 |---|---|---|---|
 | `POST /auth/register` | Public | `201` | Body: `email`, `password`, `firstName`, `lastName`. Returns the created profile; log in separately to obtain a token. Duplicate email is `409 EMAIL_ALREADY_REGISTERED`. |
-| `POST /auth/login` | Public | `200` | Body: `email`, `password`. Invalid credentials and disabled accounts both return `401 INVALID_CREDENTIALS`. |
+| `POST /auth/login` | Public | `200` | Body: `email`, `password`. Invalid credentials and disabled accounts both return `401 INVALID_CREDENTIALS`; exhausted IP or account limits return `429 RATE_LIMIT_EXCEEDED`. |
 | `POST /auth/logout` | Authenticated | `204` | Revokes the presented token's `jti`. |
 | `GET /users/me` | Authenticated | `200` | Current profile. |
 | `PATCH /users/me` | Authenticated | `200` | Body: `firstName`, `lastName`. |
@@ -290,7 +292,7 @@ The rate limiter returns the same envelope with `code: "RATE_LIMIT_EXCEEDED"` an
 | `LAST_ADMIN` | 409 | Operation would remove the last enabled administrator. |
 | `DATA_CONFLICT` | 409 | A database uniqueness/invariant constraint was violated. |
 | `CONCURRENT_MODIFICATION` | 409 | Optimistic or pessimistic lock conflict. |
-| `RATE_LIMIT_EXCEEDED` | 429 | Login/register limit exceeded. |
+| `RATE_LIMIT_EXCEEDED` | 429 | Login/register IP limit or failed-login account limit exceeded; honor `Retry-After`. |
 | `INTERNAL_ERROR` | 500 | Unhandled server error; no internals are returned. |
 
 ## Examples

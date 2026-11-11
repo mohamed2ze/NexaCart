@@ -59,7 +59,9 @@ public class NexaCartProperties {
     public static class RateLimit {
         private boolean enabled = true;
         private int maxAttempts = 10;
-        private int windowSeconds = 60;
+        private long windowSeconds = 60;
+        private int accountMaxAttempts = 5;
+        private long accountWindowSeconds = 900;
     }
 
     @Getter
