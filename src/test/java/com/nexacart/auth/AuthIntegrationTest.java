@@ -43,7 +43,7 @@ class AuthIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.passwordHash").doesNotExist())
                 .andExpect(jsonPath("$.password").doesNotExist());
 
-        String token = login("new.customer@example.com", DEFAULT_PASSWORD);
+        String token = login("NEW.Customer@Example.com", DEFAULT_PASSWORD);
         getJson("/api/v1/users/me", token)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("new.customer@example.com"));
@@ -55,6 +55,32 @@ class AuthIntegrationTest extends IntegrationTestBase {
         assertThat(storedHash)
                 .startsWith("$2")
                 .isNotEqualTo(DEFAULT_PASSWORD);
+    }
+
+    @Test
+    void registrationAcceptsPasswordAtBcryptByteLimit() throws Exception {
+        String email = "password-byte-limit@example.com";
+        String password = "ValidPass1" + "é".repeat(31);
+        postJson("/api/v1/auth/register", null, Map.of(
+                "email", email, "password", password, "firstName", "Test", "lastName", "Customer"
+        )).andExpect(status().isCreated());
+
+        getJson("/api/v1/users/me", login(email, password))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(email));
+    }
+
+    @Test
+    void registrationRejectsPasswordAboveBcryptByteLimit() throws Exception {
+        String email = "password-over-byte-limit@example.com";
+        String password = "ValidPass1" + "é".repeat(31) + "a";
+        postJson("/api/v1/auth/register", null, Map.of(
+                "email", email, "password", password, "firstName", "Test", "lastName", "Customer"
+        )).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("password"));
+
+        assertThat(userRepository.existsByEmailIgnoreCase(email)).isFalse();
     }
 
     @Test

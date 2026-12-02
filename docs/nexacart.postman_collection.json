@@ -23,6 +23,7 @@
         {
           "name": "Register customer",
           "request": {
+            "description": "Use at least 10 characters and at most 72 UTF-8 bytes, with a letter and a digit.",
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/auth/register",

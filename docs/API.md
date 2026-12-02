@@ -31,7 +31,7 @@ All paginated endpoints accept `page` (zero-based, default `0`) and `size` (defa
 
 ### Authentication
 
-1. `POST /api/v1/auth/register` creates a `CUSTOMER` account. The email is trimmed and lower-cased. The password must be 10–72 characters and contain at least one letter and one digit. Any attempted `role` or `enabled` value in the payload is ignored.
+1. `POST /api/v1/auth/register` creates a `CUSTOMER` account. The email is trimmed and lower-cased. The password must be at least 10 characters, fit in 72 UTF-8 bytes, and contain at least one letter and one digit. Any attempted `role` or `enabled` value in the payload is ignored.
 2. `POST /api/v1/auth/login` returns a short-lived JWT access token. The default lifetime is 900 seconds (`NEXACART_JWT_TTL_SECONDS`).
 3. Send `Authorization: Bearer <token>` on protected requests.
 4. `POST /api/v1/auth/logout` stores the token's `jti` in `revoked_tokens`. The database insert is idempotent, but after the first logout the token is rejected, so repeating logout with the same token returns `401`.
