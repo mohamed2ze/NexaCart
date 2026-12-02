@@ -46,7 +46,18 @@ DB_PORT=5433
 APP_PORT=8081
 ```
 
-The application always listens on container port `8080`; `APP_PORT` only changes the Compose host mapping. If you run the JAR directly, set `SERVER_PORT` instead.
+`APP_PORT` changes the Compose host mapping. The app inside Compose still connects to PostgreSQL at `postgres:5432`.
+When you run the app on the host with Maven or the JAR, set `DB_URL` and `SERVER_PORT` to match your local setup:
+
+```bash
+docker compose up -d postgres
+export DB_URL=jdbc:postgresql://localhost:5433/nexacart
+export SERVER_PORT=8081
+SPRING_PROFILES_ACTIVE=dev mvn spring-boot:run
+```
+
+Use the JWT and seed settings from the [quick start](../README.md#option-b-maven-with-a-local-postgresql-container).
+Check the host-run app with `curl --fail http://127.0.0.1:8081/actuator/health`.
 
 ### Flyway reports a checksum or validation failure
 
