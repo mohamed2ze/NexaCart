@@ -17,8 +17,11 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     @Query("select p from Payment p join fetch p.order where p.id = :id")
     Optional<Payment> findByIdWithOrder(@Param("id") UUID id);
 
+    @Query("select p.order.id from Payment p where p.id = :id")
+    Optional<UUID> findOrderIdById(@Param("id") UUID id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select p from Payment p join fetch p.order where p.id = :id")
+    @Query("select p from Payment p where p.id = :id")
     Optional<Payment> findByIdForUpdate(@Param("id") UUID id);
 
     Optional<Payment> findFirstByOrderIdAndStatusOrderByCreatedAtDesc(UUID orderId, PaymentStatus status);

@@ -83,11 +83,10 @@ public class PaymentService {
             SimulatePaymentRequest request
     ) {
         requireSimulatorEnabled();
-        Payment preview = paymentRepository.findByIdWithOrder(paymentId)
+        // Resolve only the ID so a concurrent commit cannot leave stale entities before either lock.
+        UUID orderId = paymentRepository.findOrderIdById(paymentId)
                 .orElseThrow(() -> ApiException.notFound("PAYMENT_NOT_FOUND", "Payment not found"));
-        UUID orderId = preview.getOrder().getId();
-        // Match cancellation's lock order (order first, then payment) so completion
-        // and refunds cannot interleave.
+        // Match cancellation by locking the order before the payment.
         Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> ApiException.notFound("ORDER_NOT_FOUND", "Order not found"));
         if (!order.getUser().getId().equals(userId)) {

@@ -3,16 +3,80 @@ package com.nexacart.payment;
 import com.jayway.jsonpath.JsonPath;
 import com.nexacart.support.IntegrationTestBase;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class PaymentIntegrationTest extends IntegrationTestBase {
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Test
+    void concurrentSuccessfulCompletionsReturnTheSamePayment() throws Exception {
+        Scenario scenario = createOrderScenario("concurrent-payment");
+        String paymentId = initiatePayment(scenario);
+        Callable<MvcResult> complete = () -> postJson(
+                "/api/v1/payments/" + paymentId + "/simulate", scenario.customer(), Map.of("outcome", "SUCCESS"))
+                .andReturn();
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var attempts = new TransactionTemplate(transactionManager).execute(transaction -> {
+                jdbcTemplate.queryForObject("select id from orders where id = ? for update",
+                        UUID.class, UUID.fromString(scenario.orderId()));
+                var first = executor.submit(complete);
+                var second = executor.submit(complete);
+                awaitTwoOrderLockWaiters();
+                return List.of(first, second);
+            });
+
+            assertThat(attempts).isNotNull().hasSize(2);
+            MvcResult first = attempts.getFirst().get(10, TimeUnit.SECONDS);
+            MvcResult second = attempts.getLast().get(10, TimeUnit.SECONDS);
+            assertThat(first.getResponse().getStatus()).isEqualTo(200);
+            assertThat(second.getResponse().getStatus()).isEqualTo(200);
+            assertThat(id(first)).isEqualTo(paymentId);
+            assertThat(id(second)).isEqualTo(paymentId);
+            assertThat((String) JsonPath.read(first.getResponse().getContentAsString(), "$.status"))
+                    .isEqualTo("SUCCEEDED");
+            assertThat((String) JsonPath.read(second.getResponse().getContentAsString(), "$.status"))
+                    .isEqualTo("SUCCEEDED");
+        }
+        getJson("/api/v1/orders/" + scenario.orderId(), scenario.customer())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONFIRMED"));
+    }
+
+    private void awaitTwoOrderLockWaiters() {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            jdbcTemplate.execute("select pg_stat_clear_snapshot()");
+            Integer blocked = jdbcTemplate.queryForObject("""
+                    select count(*) from pg_stat_activity
+                    where datname = current_database()
+                      and wait_event_type = 'Lock'
+                      and query ilike '% from orders %for%update%'
+                    """, Integer.class);
+            if (Integer.valueOf(2).equals(blocked)) {
+                return;
+            }
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+        }
+        throw new AssertionError("Both payment requests must reach the order lock before it is released");
+    }
 
     @Test
     void paymentCompletionIsIdempotentAndConfirmsOrder() throws Exception {
