@@ -20,7 +20,7 @@ sed -i "s|^NEXACART_JWT_SECRET=.*|NEXACART_JWT_SECRET=$(openssl rand -base64 48)
 docker compose up --build
 ```
 
-The app waits for a healthy PostgreSQL instance and starts at <http://localhost:8080>. Stop it with `docker compose down`; use `docker compose down -v` to also delete the local database volume.
+The app waits for PostgreSQL and starts at <http://localhost:8080>. Both app and database ports bind **only to 127.0.0.1**; the local stack is not exposed to your network. Stop it with `docker compose down`; `docker compose down -v` also deletes the local database volume.
 
 ### Option B: Maven with a local PostgreSQL container
 
@@ -58,10 +58,10 @@ The test suite uses PostgreSQL 17 through Testcontainers, so Docker must be runn
 
 ```bash
 mvn test          # unit + integration tests
-mvn clean verify  # tests, schema validation, and packaged JAR
+mvn clean verify  # tests, Checkstyle, SpotBugs, coverage gates, JAR and SBOM
 ```
 
-The suite includes unit tests and PostgreSQL Testcontainers integration tests. There is intentionally no H2 fallback: integration tests must exercise real PostgreSQL locking, partial indexes, and constraints. CI runs `mvn clean verify` and a container-image build on every push to `main` and every pull request.
+The suite uses real PostgreSQL locking, partial indexes and constraints, with no H2 fallback. CI verifies tests/quality, builds the actual image, and gates OSV, Dependency-Check and Trivy findings on PRs, `main` and a weekly schedule. Configure the `NVD_API_KEY` Actions secret for Dependency-Check; fork PRs use the keyless OSV/Trivy gates. See [security scanning](docs/OPERATIONS.md#ci-and-security-scanning).
 
 ## Documentation
 

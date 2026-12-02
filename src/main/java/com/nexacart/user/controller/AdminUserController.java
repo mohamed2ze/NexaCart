@@ -1,5 +1,7 @@
 package com.nexacart.user.controller;
 
+import com.nexacart.security.JwtSubjects;
+
 import com.nexacart.common.response.PageResponse;
 import com.nexacart.user.dto.AdminUpdateUserRequest;
 import com.nexacart.user.dto.UserResponse;
@@ -57,6 +59,6 @@ public class AdminUserController {
             @PathVariable UUID userId,
             @Valid @RequestBody AdminUpdateUserRequest request
     ) {
-        return userService.adminUpdateUser(UUID.fromString(jwt.getSubject()), userId, request);
+        return userService.adminUpdateUser(JwtSubjects.userId(jwt), userId, request);
     }
 }

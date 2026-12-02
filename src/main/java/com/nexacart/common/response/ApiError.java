@@ -13,6 +13,10 @@ public record ApiError(
         List<FieldErrorDetail> fieldErrors
 ) {
 
+    public ApiError {
+        fieldErrors = fieldErrors == null ? null : List.copyOf(fieldErrors);
+    }
+
     public record FieldErrorDetail(String field, String message) {
     }
 }

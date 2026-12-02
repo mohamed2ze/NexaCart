@@ -255,7 +255,8 @@ class AuthIntegrationTest extends IntegrationTestBase {
     void registrationValidationReturnsFieldErrors() throws Exception {
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("email", "not-an-email", "password", "short", "firstName", "", "lastName", ""))))
+                        .content(json(Map.of("email", "not-an-email", "password", "short",
+                                "firstName", "", "lastName", ""))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.fieldErrors").isNotEmpty());

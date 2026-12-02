@@ -50,13 +50,15 @@ public class GlobalExceptionHandler {
             fieldErrors.add(new ApiError.FieldErrorDetail(fieldError.getField(), fieldError.getDefaultMessage()));
         }
         ex.getBindingResult().getGlobalErrors().forEach(
-                error -> fieldErrors.add(new ApiError.FieldErrorDetail(error.getObjectName(), error.getDefaultMessage()))
+                error -> fieldErrors.add(
+                        new ApiError.FieldErrorDetail(error.getObjectName(), error.getDefaultMessage()))
         );
         return validationError(request, fieldErrors);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<ApiError> handleConstraintViolation(ConstraintViolationException ex, HttpServletRequest request) {
+    public ResponseEntity<ApiError> handleConstraintViolation(ConstraintViolationException ex,
+                                                             HttpServletRequest request) {
         List<ApiError.FieldErrorDetail> fieldErrors = ex.getConstraintViolations().stream()
                 .map(v -> new ApiError.FieldErrorDetail(v.getPropertyPath().toString(), v.getMessage()))
                 .toList();
@@ -70,18 +72,23 @@ public class GlobalExceptionHandler {
             MethodArgumentTypeMismatchException.class
     })
     public ResponseEntity<ApiError> handleMalformedRequest(Exception ex, HttpServletRequest request) {
-        return errorResponse(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", "The request could not be processed", request, null);
+        return errorResponse(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", "The request could not be processed",
+                request, null);
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<ApiError> handleDataIntegrity(DataIntegrityViolationException ex, HttpServletRequest request) {
-        log.warn("Database constraint violation on {}: {}", request.getRequestURI(), ex.getMostSpecificCause().getMessage());
-        return errorResponse(HttpStatus.CONFLICT, "DATA_CONFLICT", "The operation conflicts with existing data", request, null);
+    public ResponseEntity<ApiError> handleDataIntegrity(DataIntegrityViolationException ex,
+                                                       HttpServletRequest request) {
+        // Database exception details may contain submitted values; do not log raw SQL/credentials.
+        log.warn("Database constraint violation on {}", request.getRequestURI());
+        return errorResponse(HttpStatus.CONFLICT, "DATA_CONFLICT", "The operation conflicts with existing data",
+                request, null);
     }
 
     @ExceptionHandler({OptimisticLockingFailureException.class, PessimisticLockingFailureException.class})
     public ResponseEntity<ApiError> handleConcurrentModification(Exception ex, HttpServletRequest request) {
-        return errorResponse(HttpStatus.CONFLICT, "CONCURRENT_MODIFICATION", "The resource was modified concurrently", request, null);
+        return errorResponse(HttpStatus.CONFLICT, "CONCURRENT_MODIFICATION", "The resource was modified concurrently",
+                request, null);
     }
 
     @ExceptionHandler(HandlerMethodValidationException.class)
@@ -97,7 +104,8 @@ public class GlobalExceptionHandler {
             HttpRequestMethodNotSupportedException ex,
             HttpServletRequest request
     ) {
-        return errorResponse(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", "HTTP method is not supported", request, null);
+        return errorResponse(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", "HTTP method is not supported",
+                request, null);
     }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
@@ -105,7 +113,8 @@ public class GlobalExceptionHandler {
             HttpMediaTypeNotSupportedException ex,
             HttpServletRequest request
     ) {
-        return errorResponse(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE", "Content type is not supported", request, null);
+        return errorResponse(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE",
+                "Content type is not supported", request, null);
     }
 
     @ExceptionHandler(AccessDeniedException.class)

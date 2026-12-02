@@ -1,5 +1,7 @@
 package com.nexacart.order.controller;
 
+import com.nexacart.security.JwtSubjects;
+
 import com.nexacart.common.response.PageResponse;
 import com.nexacart.order.dto.CreateOrderRequest;
 import com.nexacart.order.dto.OrderResponse;
@@ -81,6 +83,6 @@ public class OrderController {
     }
 
     private UUID userId(Jwt jwt) {
-        return UUID.fromString(jwt.getSubject());
+        return JwtSubjects.userId(jwt);
     }
 }

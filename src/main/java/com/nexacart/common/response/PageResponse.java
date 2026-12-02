@@ -14,6 +14,10 @@ public record PageResponse<T>(
         boolean last
 ) {
 
+    public PageResponse {
+        content = List.copyOf(content);
+    }
+
     public static <T> PageResponse<T> from(Page<T> page) {
         return new PageResponse<>(
                 page.getContent(),

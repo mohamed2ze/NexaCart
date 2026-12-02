@@ -14,4 +14,7 @@ public record CartResponse(
         String currency,
         boolean checkoutReady
 ) {
+    public CartResponse {
+        items = List.copyOf(items);
+    }
 }
