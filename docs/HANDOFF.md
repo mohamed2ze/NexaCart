@@ -20,7 +20,8 @@ NexaCart is a modular Spring Boot monolith covering:
 
 For this revision:
 
-- `mvn clean verify` passes with **59 tests, 0 failures, 0 errors, 0 skipped** against PostgreSQL 17 via Testcontainers.
+- `mvn clean verify` passes with **99 test methods across 24 test classes, 0 failures, 0 errors,
+  0 skipped** against PostgreSQL 17 via Testcontainers (no H2 or embedded fallback).
 - Flyway migration and Hibernate schema validation are exercised by the integration tests.
 - Concurrency tests cover last-unit oversell prevention and concurrent same-idempotency-key checkout.
 - The multi-stage Java 21 container image builds from the repository root.

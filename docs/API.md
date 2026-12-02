@@ -66,23 +66,16 @@ The login response includes the token, its expiry, and the safe user profile:
 
 CORS only allows origins configured through `NEXACART_CORS_ALLOWED_ORIGINS`. The API allows the methods `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, and `OPTIONS`; the headers `Authorization`, `Content-Type`, and `Idempotency-Key`; and exposes the `Location` response header. Credentials are not allowed.
 
-POST login and register have **separate** per-IP fixed-window buckets (default 10 requests per 60
-seconds). Plain and percent-encoded spellings share the canonical endpoint key. Canonicalization
-strips context/matrix parameters, decodes segments without turning `+` into a space, and normalizes
-duplicate slashes/dot segments. Encoded `/` or backslash never creates path structure. Spring
-Security's unchanged strict firewall rejects matrix, duplicate-slash, dot-segment and unsafe
-reserved-encoding requests with 400 before routing; use the documented plain paths.
+POST login and register each have a per-IP fixed-window bucket, and login additionally counts all
+attempts per normalized email across client IPs. Exhausted limits return `429 RATE_LIMIT_EXCEEDED`
+with a remaining-window `Retry-After`. Canonicalization strips context/matrix parameters, dot
+segments and duplicate slashes; encoded `/` or backslash never creates path structure. Forwarded
+addresses are honored only through an explicitly trusted servlet-container proxy, never raw headers.
 
-Login additionally counts **all attempts**, successful or failed, per normalized email (trim and
-lowercase with `Locale.ROOT`), default **5 attempts per 900 seconds** across client IPs. Success does
-not reset this window. Admission is atomic; request bodies are bound normally, never read by the
-filter. Exhausted limits return `429 RATE_LIMIT_EXCEEDED` with remaining-window `Retry-After`.
-Each map has a hard 10,000-key cap and fails closed for new keys while full. Both controls are
-in-memory, per instance, and reset on restart; use a gateway/shared limiter for replicas. Forwarded
-addresses are accepted only through an explicitly trusted servlet-container proxy, never raw headers.
-`NEXACART_RATE_LIMIT_ENABLED=false` disables both; account-max-attempts `0` disables only account
-limiting. The default test profile disables limits; dedicated security tests explicitly enable them.
-See [Configuration and operations](OPERATIONS.md#authentication-rate-limiting).
+The limits are in-memory, per instance, and reset on restart; use a gateway or shared limiter for
+replicas. `NEXACART_RATE_LIMIT_ENABLED=false` disables both; account-max-attempts `0` disables only
+account limiting. Full configuration and the per-instance key bounds are in
+[Configuration and operations](OPERATIONS.md#authentication-rate-limiting).
 
 ## Endpoint reference
 
