@@ -43,7 +43,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -315,7 +314,7 @@ public class OrderService {
 
     private OrderResponse cancelLocked(Order order, UUID actorId) {
         User actor = userRepository.getReferenceById(actorId);
-        refundOrFailPayments(order, actor);
+        refundOrFailPayments(order);
         restoreInventory(order, actor);
         order.setStatus(OrderStatus.CANCELLED);
         order.setCancelledAt(Instant.now());
@@ -323,7 +322,7 @@ public class OrderService {
         return OrderResponse.from(order);
     }
 
-    private void refundOrFailPayments(Order order, User actor) {
+    private void refundOrFailPayments(Order order) {
         List<Payment> payments = paymentRepository.findByOrderIdOrderByCreatedAtDesc(order.getId());
         for (Payment payment : payments) {
             if (payment.getStatus() == PaymentStatus.SUCCEEDED) {
@@ -341,19 +340,15 @@ public class OrderService {
     }
 
     private void restoreInventory(Order order, User actor) {
-        Map<UUID, Integer> quantityByProduct = new LinkedHashMap<>();
-        List<UUID> productIds = new ArrayList<>();
+        Map<UUID, Integer> quantityByProduct = new HashMap<>();
         for (OrderItem item : order.getItems()) {
             if (item.getProduct() == null) {
                 continue;
             }
             UUID productId = item.getProduct().getId();
-            if (!quantityByProduct.containsKey(productId)) {
-                productIds.add(productId);
-            }
             quantityByProduct.merge(productId, item.getQuantity(), Integer::sum);
         }
-        productIds.sort(UUID::compareTo);
+        List<UUID> productIds = quantityByProduct.keySet().stream().sorted().toList();
         List<Inventory> inventories = inventoryRepository.findAllByProductIdInForUpdate(productIds);
         Map<UUID, Inventory> byProduct = new HashMap<>();
         for (Inventory inventory : inventories) {

@@ -93,27 +93,11 @@ docker compose exec postgres psql -U nexacart -d nexacart
 
 ## Running the application
 
-### Option A: Full Docker Compose stack
+The [quick start](../README.md#quick-start) covers the local Compose stack and Maven with PostgreSQL.
 
-```bash
-cp .env.example .env
-sed -i "s|^NEXACART_JWT_SECRET=.*|NEXACART_JWT_SECRET=$(openssl rand -base64 48)|" .env
-docker compose up --build
-```
+### Packaged JAR
 
-The app container waits for a healthy PostgreSQL instance. Both services have health checks. Stop the stack with `docker compose down`; add `-v` to remove the database volume.
-
-### Option B: Maven with a local PostgreSQL container
-
-```bash
-docker compose up -d postgres
-export NEXACART_JWT_SECRET="$(openssl rand -base64 48)"
-export NEXACART_ADMIN_PASSWORD="ChangeMe_Admin_Dev_123!"
-export NEXACART_SEED_CUSTOMER_PASSWORD="Customer123!"
-SPRING_PROFILES_ACTIVE=dev mvn spring-boot:run
-```
-
-### Option C: Packaged JAR
+Start PostgreSQL with `docker compose up -d postgres`, or set `DB_URL`, `DB_USER`, and `DB_PASSWORD` for an existing database.
 
 ```bash
 mvn -DskipTests package

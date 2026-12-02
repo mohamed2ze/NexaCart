@@ -70,7 +70,6 @@ The physical layout follows this model directly: each domain package owns `contr
 - The schema enforces critical invariants:
   - unique lower-case email, category name, and product SKU;
   - unique cart per user and unique product per cart;
-  - unique cart-items `(cart_id, product_id)`;
   - unique order `(user_id, idempotency_key)`;
   - unique payment provider reference;
   - one pending payment per order (partial unique index);
@@ -100,137 +99,15 @@ erDiagram
     PRODUCTS ||--|| INVENTORY : has
     PRODUCTS ||--o{ INVENTORY_TRANSACTIONS : audits
     PRODUCTS ||--o{ CART_ITEMS : referenced_by
-    PRODUCTS ||--o{ ORDER_ITEMS : snapshot_of
+    PRODUCTS |o--o{ ORDER_ITEMS : snapshot_of
     PRODUCTS ||--o{ REVIEWS : receives
 
     CARTS ||--o{ CART_ITEMS : contains
     ORDERS ||--o{ ORDER_ITEMS : contains
     ORDERS ||--o{ PAYMENTS : paid_by
-
-    USERS {
-        uuid id PK
-        varchar email UK
-        varchar password_hash
-        varchar first_name
-        varchar last_name
-        varchar role
-        boolean enabled
-        bigint version
-        timestamptz created_at
-        timestamptz updated_at
-    }
-    ADDRESSES {
-        uuid id PK
-        uuid user_id FK
-        varchar recipient_name
-        varchar line1
-        varchar city
-        varchar country
-        boolean is_default
-        bigint version
-    }
-    CATEGORIES {
-        uuid id PK
-        varchar name UK
-        varchar slug UK
-        boolean active
-    }
-    PRODUCTS {
-        uuid id PK
-        uuid category_id FK
-        varchar name
-        varchar slug UK
-        varchar sku UK
-        numeric price
-        varchar status
-        bigint version
-    }
-    INVENTORY {
-        uuid id PK
-        uuid product_id FK_UK
-        integer quantity
-        integer low_stock_threshold
-        bigint version
-    }
-    INVENTORY_TRANSACTIONS {
-        uuid id PK
-        uuid product_id FK
-        varchar transaction_type
-        integer delta
-        integer previous_quantity
-        integer new_quantity
-        varchar reason
-        uuid reference_id
-        uuid performed_by_id FK
-    }
-    CARTS {
-        uuid id PK
-        uuid user_id FK_UK
-    }
-    CART_ITEMS {
-        uuid id PK
-        uuid cart_id FK
-        uuid product_id FK
-        integer quantity
-    }
-    ORDERS {
-        uuid id PK
-        uuid user_id FK
-        varchar status
-        numeric subtotal
-        numeric shipping_cost
-        numeric discount_amount
-        numeric total_amount
-        varchar currency
-        varchar idempotency_key
-        varchar recipient_name
-        varchar shipping_line1
-        varchar shipping_city
-        varchar shipping_country
-        timestamptz cancelled_at
-        bigint version
-    }
-    ORDER_ITEMS {
-        uuid id PK
-        uuid order_id FK
-        uuid product_id FK
-        varchar product_name
-        varchar sku
-        numeric unit_price
-        integer quantity
-        numeric line_total
-    }
-    PAYMENTS {
-        uuid id PK
-        uuid order_id FK
-        varchar provider
-        varchar provider_reference UK
-        varchar status
-        numeric amount
-        varchar currency
-        varchar failure_reason
-        varchar refund_reference
-        timestamptz paid_at
-        timestamptz refunded_at
-        bigint version
-    }
-    REVIEWS {
-        uuid id PK
-        uuid product_id FK
-        uuid user_id FK
-        integer rating
-        varchar title
-        varchar comment
-        boolean verified_purchase
-        bigint version
-    }
-    REVOKED_TOKENS {
-        uuid id PK
-        varchar jti UK
-        uuid user_id FK
-        timestamptz expires_at
-    }
 ```
+
+See the [Flyway migrations](../src/main/resources/db/migration) for columns and constraints.
 
 The order stores shipping fields as a snapshot rather than pointing at the current address. `order_items` stores product name, SKU, and unit price as immutable snapshots; `product_id` is nullable only for referential resilience if a product were ever hard-deleted (the API only deactivates products).
 
@@ -336,7 +213,7 @@ Idempotency measures:
 1. `payments.provider_reference` is unique.
 2. A partial unique index allows at most one `PENDING` payment per order.
 3. Payment initiation locks the order row, so concurrent initiation returns one pending payment.
-4. Completion loads the payment, locks the order, then locks the payment; this is the same lock order used by cancellation.
+4. Completion locks the order before locking the payment. Cancellation also locks the order before updating payments.
 5. A repeated successful completion of an already `SUCCEEDED` payment returns the same row.
 6. Terminal state mismatches return 409.
 7. Cancellation marks pending payments `FAILED`; late completion cannot succeed.
@@ -353,8 +230,7 @@ For a real provider, add signature-verified webhooks, provider event IDs with a 
 - **Logout:** inserts the current `jti` into `revoked_tokens` using PostgreSQL `ON CONFLICT DO NOTHING`. The insert is idempotent at the database level, but a revoked token is rejected by the validator, so repeating logout with the same token returns `401`. A scheduled job removes expired rows.
 - **Statelessness:** no HTTP session or auth cookie; CSRF disabled as a consequence. This must be revisited if cookie authentication is introduced.
 - **CORS:** explicit origins from configuration; no wildcard. Allowed headers are `Authorization`, `Content-Type`, and `Idempotency-Key`; `Location` is exposed.
-- **Rate limiting:** fixed-window in-memory limiter for POST login/register keyed by servlet remote address and canonical path. Percent-encoded and matrix-parameter variants share the endpoint's bucket; login and registration have separate buckets. `X-Forwarded-For` is not trusted. Suitable for a single instance only.
-- **Account login throttling:** `AuthService` checks `LoginAttemptLimiter` after normalizing the bound email, without reading the body in the filter. Unknown emails, wrong passwords, and disabled accounts increment a per-email failure window; success clears it. Exhausted windows return `429 RATE_LIMIT_EXCEEDED` with the remaining duration in `Retry-After`, propagated by `ApiException` and `GlobalExceptionHandler`. State is per instance, like the IP limiter.
+- **Rate limiting:** the security filter applies separate IP buckets to login and registration using the canonical request path. Login also has a per-email bucket after request binding. See [settings and window behavior](OPERATIONS.md#authentication-rate-limiting).
 - **Ownership:** service-level checks; cross-customer reads return 404.
 - **Review eligibility:** only a customer with a `DELIVERED` order containing the product may create a review, and there is at most one review per customer/product. Ownership-protected updates/deletes return 404.
 - **Admin safeguards:** administrators cannot demote or disable their own account, and the last enabled administrator cannot be removed.
@@ -365,15 +241,7 @@ For a real provider, add signature-verified webhooks, provider event IDs with a 
 
 ## 8. Testing architecture
 
-- **Unit tests:** pricing, state machine, rate-limit filter.
-- **Integration tests:** one Spring context + one shared PostgreSQL Testcontainers instance, with tables truncated before each test.
-- **Real PostgreSQL:** Flyway, constraints, partial unique indexes, row locking, and JSON serialization are all exercised against the actual target database.
-- **Concurrency tests:** direct service calls in two threads trigger real database locks:
-  - concurrent same-idempotency-key requests produce one order;
-  - two customers competing for the last unit produce one winner and one conflict.
-- **Failure-path tests:** unauthorized/forbidden, ownership violations, disabled accounts, invalid transitions, negative stock, missing headers, empty carts, duplicate payments.
-- **No mocks for the database layer** in integration tests. This is intentional: the highest-risk behavior is transactional and database-specific.
-- **Test placement:** unit tests live in the package of the class under test; integration tests live in their domain package and extend `IntegrationTestBase`. See [DEVELOPMENT.md](DEVELOPMENT.md#7-testing-guide).
+Integration tests use PostgreSQL through Testcontainers to exercise Flyway, constraints, locking, and HTTP behavior. Concurrent service calls cover checkout idempotency and competition for stock. See the [testing guide](DEVELOPMENT.md#testing-guide) for running and extending the suite.
 
 ## 9. Important trade-offs
 

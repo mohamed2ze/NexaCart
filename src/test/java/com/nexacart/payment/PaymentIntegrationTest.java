@@ -57,6 +57,12 @@ class PaymentIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("FAILED"))
                 .andExpect(jsonPath("$.failureReason").isNotEmpty());
+
+        postJson("/api/v1/payments/" + firstPaymentId + "/simulate", scenario.customer(), Map.of("outcome", "FAILURE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(firstPaymentId))
+                .andExpect(jsonPath("$.status").value("FAILED"));
+
         getJson("/api/v1/orders/" + scenario.orderId(), scenario.customer())
                 .andExpect(jsonPath("$.status").value("PENDING"));
 

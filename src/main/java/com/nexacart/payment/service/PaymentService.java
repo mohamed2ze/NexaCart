@@ -105,33 +105,9 @@ public class PaymentService {
             );
         }
 
-        if (request.outcome() == SimulatePaymentRequest.Outcome.SUCCESS) {
-            if (payment.getStatus() == PaymentStatus.SUCCEEDED) {
-                return PaymentResponse.from(payment);
-            }
-            if (payment.getStatus() != PaymentStatus.PENDING) {
-                throw ApiException.conflict(
-                        "PAYMENT_ALREADY_FINALIZED",
-                        "Payment is already " + payment.getStatus()
-                );
-            }
-            if (order.getStatus() == OrderStatus.CANCELLED) {
-                throw ApiException.conflict("ORDER_CANCELLED", "Cannot complete payment for a cancelled order");
-            }
-            payment.setStatus(PaymentStatus.SUCCEEDED);
-            payment.setPaidAt(Instant.now());
-            payment.setFailureReason(null);
-            paymentRepository.save(payment);
-
-            if (order.getStatus() == OrderStatus.PENDING) {
-                OrderStateMachine.requireTransition(order.getStatus(), OrderStatus.CONFIRMED);
-                order.setStatus(OrderStatus.CONFIRMED);
-                orderRepository.save(order);
-            }
-            return PaymentResponse.from(payment);
-        }
-
-        if (payment.getStatus() == PaymentStatus.FAILED) {
+        boolean success = request.outcome() == SimulatePaymentRequest.Outcome.SUCCESS;
+        PaymentStatus outcome = success ? PaymentStatus.SUCCEEDED : PaymentStatus.FAILED;
+        if (payment.getStatus() == outcome) {
             return PaymentResponse.from(payment);
         }
         if (payment.getStatus() != PaymentStatus.PENDING) {
@@ -141,11 +117,23 @@ public class PaymentService {
             );
         }
         if (order.getStatus() == OrderStatus.CANCELLED) {
-            throw ApiException.conflict("ORDER_CANCELLED", "Order has already been cancelled");
+            throw ApiException.conflict("ORDER_CANCELLED", success
+                    ? "Cannot complete payment for a cancelled order"
+                    : "Order has already been cancelled");
         }
-        payment.setStatus(PaymentStatus.FAILED);
-        payment.setFailureReason("Simulated payment failure");
+
+        payment.setStatus(outcome);
+        payment.setFailureReason(success ? null : "Simulated payment failure");
+        if (success) {
+            payment.setPaidAt(Instant.now());
+        }
         paymentRepository.save(payment);
+
+        if (success && order.getStatus() == OrderStatus.PENDING) {
+            OrderStateMachine.requireTransition(order.getStatus(), OrderStatus.CONFIRMED);
+            order.setStatus(OrderStatus.CONFIRMED);
+            orderRepository.save(order);
+        }
         return PaymentResponse.from(payment);
     }
 
