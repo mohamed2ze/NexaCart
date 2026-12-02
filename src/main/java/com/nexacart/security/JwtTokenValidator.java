@@ -31,8 +31,12 @@ public class JwtTokenValidator implements OAuth2TokenValidator<Jwt> {
             return failure("Token has been revoked");
         }
         UUID userId;
+        String subject = token.getSubject();
+        if (subject == null) {
+            return failure("Token subject is missing");
+        }
         try {
-            userId = UUID.fromString(token.getSubject());
+            userId = UUID.fromString(subject);
         } catch (IllegalArgumentException ex) {
             return failure("Token subject is invalid");
         }

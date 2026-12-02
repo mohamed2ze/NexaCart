@@ -157,13 +157,15 @@ public class OrderService {
             Inventory inventory = inventoryByProduct.get(cartItem.getProduct().getId());
             Product product = inventory.getProduct();
             BigDecimal lineTotal = pricingService.lineTotal(product.getPrice(), cartItem.getQuantity());
+            pricingService.requireSupportedOrderAmount(lineTotal);
             subtotal = subtotal.add(lineTotal);
             quantities.put(product.getId(), cartItem.getQuantity());
         }
-        subtotal = pricingService.normalize(subtotal);
-        BigDecimal shippingCost = pricingService.shippingFor(subtotal);
+        subtotal = pricingService.requireSupportedOrderAmount(subtotal);
+        BigDecimal shippingCost = pricingService.requireSupportedOrderAmount(pricingService.shippingFor(subtotal));
         BigDecimal discount = pricingService.normalize(BigDecimal.ZERO);
-        BigDecimal total = pricingService.total(subtotal, shippingCost, discount);
+        BigDecimal total = pricingService.requireSupportedOrderAmount(
+                pricingService.total(subtotal, shippingCost, discount));
 
         User user = userRepository.getReferenceById(userId);
         Order order = new Order();

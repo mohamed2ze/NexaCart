@@ -1,5 +1,7 @@
 package com.nexacart.user.controller;
 
+import com.nexacart.security.JwtSubjects;
+
 import com.nexacart.user.dto.UpdateProfileRequest;
 import com.nexacart.user.dto.UserResponse;
 import com.nexacart.user.service.UserService;
@@ -45,6 +47,6 @@ public class UserController {
     }
 
     private UUID userId(Jwt jwt) {
-        return UUID.fromString(jwt.getSubject());
+        return JwtSubjects.userId(jwt);
     }
 }

@@ -1,0 +1,153 @@
+# Single-host reference, NOT a replacement for a managed platform or tested HA/DR design.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: nexacart
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
+    secrets: [db_admin_password, db_runtime_password, db_migration_password]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./10-init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+    networks: [data]
+    # No host/database port. Only the app can reach this private data network.
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U postgres -d nexacart"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /var/run/postgresql:size=16m,mode=3777
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1g
+    cpus: 1.0
+
+  app:
+    image: ${NEXACART_IMAGE:-nexacart:prod}
+    build:
+      context: ../..
+    environment:
+      SPRING_PROFILES_ACTIVE: prod${OTEL_PROFILE_SUFFIX:-}
+      DB_URL: jdbc:postgresql://postgres:5432/nexacart
+      DB_USER: nexacart
+      SPRING_FLYWAY_USER: nexacart_migrator
+      NEXACART_SEED_ENABLED: "false"
+      NEXACART_PAYMENT_SIMULATOR_ENABLED: "false"
+      NEXACART_CORS_ALLOWED_ORIGINS: ${NEXACART_CORS_ALLOWED_ORIGINS:-https://shop.example.com}
+      MANAGEMENT_ADDRESS: 0.0.0.0
+      MANAGEMENT_PORT: 8081
+      NEXACART_PROMETHEUS_ENABLED: ${NEXACART_PROMETHEUS_ENABLED:-false}
+      FORWARD_HEADERS_STRATEGY: native
+      # Only this deployment's proxy address can supply a forwarded client IP/scheme.
+      TRUSTED_PROXY_REGEX: '^172\.30\.0\.2$'
+      OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: ${OTEL_EXPORTER_OTLP_METRICS_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-0.1}
+    secrets:
+      - source: db_runtime_password
+        target: spring.datasource.password
+      - source: db_migration_password
+        target: spring.flyway.password
+      - source: jwt_secret
+        target: nexacart.security.jwt.secret
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend, data, telemetry]
+    healthcheck:
+      test: [CMD-SHELL, "wget -qO- http://localhost:8081/actuator/health/readiness | grep -q '\"status\":\"UP\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 768m
+    cpus: 1.0
+
+  proxy:
+    image: caddy:2.11.9-alpine
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-api.example.com}
+      ACME_EMAIL: ${ACME_EMAIL:-ops@example.com}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      backend:
+        ipv4_address: 172.30.0.2
+      ingress: {}
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD-SHELL, "wget -qO- http://127.0.0.1:8080/healthz | grep -q ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.5
+
+  collector:
+    image: otel/opentelemetry-collector:0.165.0
+    profiles: [telemetry]
+    command: [--config=/etc/otelcol/config.yaml]
+    environment:
+      OTEL_BACKEND_ENDPOINT: ${OTEL_BACKEND_ENDPOINT:-https://telemetry.invalid}
+    volumes:
+      - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    networks: [telemetry, ingress]
+    # Receiver and health extension are private; never publish OTLP ports to the Internet.
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    cpus: 0.5
+
+networks:
+  data:
+    internal: true
+  backend:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.0.0/28
+          ip_range: 172.30.0.8/29 # Keep the proxy address outside the dynamic pool.
+  telemetry:
+    internal: true
+  ingress: {}
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+
+secrets:
+  db_admin_password:
+    file: ${NEXACART_SECRET_DIR:-/run/nexacart}/db_admin_password
+  db_runtime_password:
+    file: ${NEXACART_SECRET_DIR:-/run/nexacart}/db_runtime_password
+  db_migration_password:
+    file: ${NEXACART_SECRET_DIR:-/run/nexacart}/db_migration_password
+  jwt_secret:
+    file: ${NEXACART_SECRET_DIR:-/run/nexacart}/jwt_secret

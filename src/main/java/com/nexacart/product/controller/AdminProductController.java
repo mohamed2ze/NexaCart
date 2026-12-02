@@ -1,5 +1,7 @@
 package com.nexacart.product.controller;
 
+import com.nexacart.security.JwtSubjects;
+
 import com.nexacart.common.response.PageResponse;
 import com.nexacart.product.dto.CreateProductRequest;
 import com.nexacart.product.dto.ProductResponse;
@@ -69,7 +71,7 @@ public class AdminProductController {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody CreateProductRequest request
     ) {
-        ProductResponse created = productService.create(UUID.fromString(jwt.getSubject()), request);
+        ProductResponse created = productService.create(JwtSubjects.userId(jwt), request);
         return ResponseEntity.created(URI.create("/api/v1/products/" + created.id())).body(created);
     }
 

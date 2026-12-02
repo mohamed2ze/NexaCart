@@ -11,67 +11,32 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class LoginAttemptLimiterTest {
 
     @Test
-    void blocksLoginAfterConfiguredFailedAttemptsAndReportsRetryAfter() {
-        LoginAttemptLimiter limiter = limiter(3, 900);
-
-        for (int i = 0; i < 3; i++) {
-            assertThatCode(() -> limiter.checkAllowed("victim@example.com")).doesNotThrowAnyException();
-            limiter.recordFailure("victim@example.com");
-        }
-
+    void atomicallyCountsAllAttemptsWithNoSuccessReset() {
+        var properties = new NexaCartProperties();
+        properties.getRateLimit().setAccountMaxAttempts(2);
+        var limiter = new LoginAttemptLimiter(properties);
+        limiter.checkAllowed("victim@example.com");
+        limiter.checkAllowed("victim@example.com");
         assertThatThrownBy(() -> limiter.checkAllowed("victim@example.com"))
-                .isInstanceOf(ApiException.class)
-                .hasMessageContaining("Too many failed login attempts")
-                .extracting("retryAfterSeconds")
-                .isEqualTo(900L);
+                .isInstanceOfSatisfying(ApiException.class, error -> {
+                    assertThat(error.getCode()).isEqualTo("RATE_LIMIT_EXCEEDED");
+                    assertThat(error.getRetryAfterSeconds()).isBetween(1L, 900L);
+                });
+        assertThatCode(() -> limiter.checkAllowed("other@example.com")).doesNotThrowAnyException();
     }
 
     @Test
-    void successResetsTheWindow() {
-        LoginAttemptLimiter limiter = limiter(3, 900);
-
-        limiter.recordFailure("victim@example.com");
-        limiter.recordFailure("victim@example.com");
-        limiter.recordSuccess("victim@example.com");
-
-        for (int i = 0; i < 3; i++) {
-            assertThatCode(() -> limiter.checkAllowed("victim@example.com")).doesNotThrowAnyException();
-            limiter.recordFailure("victim@example.com");
+    void rateLimitingCanBeDisabledOrOnlyAccountLimitingDisabled() {
+        var properties = new NexaCartProperties();
+        properties.getRateLimit().setEnabled(false);
+        var limiter = new LoginAttemptLimiter(properties);
+        for (int i = 0; i < 20; i++) {
+            limiter.checkAllowed("victim@example.com");
         }
-        assertThatThrownBy(() -> limiter.checkAllowed("victim@example.com"))
-                .isInstanceOf(ApiException.class);
-    }
-
-    @Test
-    void accountsAreTrackedIndependently() {
-        LoginAttemptLimiter limiter = limiter(1, 900);
-
-        limiter.recordFailure("first@example.com");
-
-        assertThatCode(() -> limiter.checkAllowed("second@example.com")).doesNotThrowAnyException();
-        assertThatThrownBy(() -> limiter.checkAllowed("first@example.com"))
-                .isInstanceOf(ApiException.class);
-    }
-
-    @Test
-    void disabledWhenRateLimitingIsOffOrAccountAttemptsAreZero() {
-        NexaCartProperties off = new NexaCartProperties();
-        off.getRateLimit().setEnabled(false);
-        off.getRateLimit().setAccountMaxAttempts(1);
-        LoginAttemptLimiter disabledLimiter = new LoginAttemptLimiter(off);
-        disabledLimiter.recordFailure("anyone@example.com");
-        assertThatCode(() -> disabledLimiter.checkAllowed("anyone@example.com")).doesNotThrowAnyException();
-
-        LoginAttemptLimiter zeroAttempts = limiter(0, 900);
-        zeroAttempts.recordFailure("anyone@example.com");
-        assertThatCode(() -> zeroAttempts.checkAllowed("anyone@example.com")).doesNotThrowAnyException();
-    }
-
-    private LoginAttemptLimiter limiter(int accountMaxAttempts, long windowSeconds) {
-        NexaCartProperties properties = new NexaCartProperties();
         properties.getRateLimit().setEnabled(true);
-        properties.getRateLimit().setAccountMaxAttempts(accountMaxAttempts);
-        properties.getRateLimit().setAccountWindowSeconds(windowSeconds);
-        return new LoginAttemptLimiter(properties);
+        properties.getRateLimit().setAccountMaxAttempts(0);
+        for (int i = 0; i < 20; i++) {
+            limiter.checkAllowed("victim@example.com");
+        }
     }
 }

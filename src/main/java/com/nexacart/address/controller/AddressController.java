@@ -1,5 +1,7 @@
 package com.nexacart.address.controller;
 
+import com.nexacart.security.JwtSubjects;
+
 import com.nexacart.address.dto.AddressRequest;
 import com.nexacart.address.dto.AddressResponse;
 import com.nexacart.address.service.AddressService;
@@ -79,6 +81,6 @@ public class AddressController {
     }
 
     private UUID userId(Jwt jwt) {
-        return UUID.fromString(jwt.getSubject());
+        return JwtSubjects.userId(jwt);
     }
 }

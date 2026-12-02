@@ -1,5 +1,7 @@
 package com.nexacart.review.controller;
 
+import com.nexacart.security.JwtSubjects;
+
 import com.nexacart.review.dto.ProductReviewsResponse;
 import com.nexacart.review.dto.ReviewRequest;
 import com.nexacart.review.dto.ReviewResponse;
@@ -59,7 +61,7 @@ public class ReviewController {
             @PathVariable UUID productId,
             @Valid @RequestBody ReviewRequest request
     ) {
-        ReviewResponse created = reviewService.create(UUID.fromString(jwt.getSubject()), productId, request);
+        ReviewResponse created = reviewService.create(JwtSubjects.userId(jwt), productId, request);
         return ResponseEntity.created(URI.create("/api/v1/reviews/" + created.id())).body(created);
     }
 
@@ -70,13 +72,13 @@ public class ReviewController {
             @PathVariable UUID reviewId,
             @Valid @RequestBody ReviewRequest request
     ) {
-        return reviewService.update(UUID.fromString(jwt.getSubject()), reviewId, request);
+        return reviewService.update(JwtSubjects.userId(jwt), reviewId, request);
     }
 
     @DeleteMapping("/reviews/{reviewId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @SecurityRequirement(name = "bearerAuth")
     public void delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID reviewId) {
-        reviewService.delete(UUID.fromString(jwt.getSubject()), reviewId);
+        reviewService.delete(JwtSubjects.userId(jwt), reviewId);
     }
 }

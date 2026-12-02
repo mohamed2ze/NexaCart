@@ -1,5 +1,7 @@
 package com.nexacart.inventory.controller;
 
+import com.nexacart.security.JwtSubjects;
+
 import com.nexacart.common.response.PageResponse;
 import com.nexacart.inventory.dto.AdjustStockRequest;
 import com.nexacart.inventory.dto.InventoryResponse;
@@ -55,7 +57,7 @@ public class AdminInventoryController {
             @PathVariable UUID productId,
             @Valid @RequestBody AdjustStockRequest request
     ) {
-        return inventoryService.adjustStock(UUID.fromString(jwt.getSubject()), productId, request);
+        return inventoryService.adjustStock(JwtSubjects.userId(jwt), productId, request);
     }
 
     @GetMapping("/{productId}/transactions")

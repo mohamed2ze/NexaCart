@@ -5,6 +5,7 @@ import com.nexacart.address.dto.AddressResponse;
 import com.nexacart.address.entity.Address;
 import com.nexacart.address.repository.AddressRepository;
 import com.nexacart.common.exception.ApiException;
+import com.nexacart.common.persistence.TransactionLockRepository;
 import com.nexacart.user.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,10 +18,13 @@ public class AddressService {
 
     private final AddressRepository addressRepository;
     private final UserRepository userRepository;
+    private final TransactionLockRepository transactionLocks;
 
-    public AddressService(AddressRepository addressRepository, UserRepository userRepository) {
+    public AddressService(AddressRepository addressRepository, UserRepository userRepository,
+                          TransactionLockRepository transactionLocks) {
         this.addressRepository = addressRepository;
         this.userRepository = userRepository;
+        this.transactionLocks = transactionLocks;
     }
 
     @Transactional(readOnly = true)
@@ -37,6 +41,7 @@ public class AddressService {
 
     @Transactional
     public AddressResponse create(UUID userId, AddressRequest request) {
+        transactionLocks.acquire("nexacart.address:" + userId);
         boolean firstAddress = addressRepository.countByUserId(userId) == 0;
         boolean makeDefault = request.defaultAddress() == null ? firstAddress : request.defaultAddress();
         if (makeDefault) {
@@ -53,12 +58,15 @@ public class AddressService {
 
     @Transactional
     public AddressResponse update(UUID userId, UUID addressId, AddressRequest request) {
+        transactionLocks.acquire("nexacart.address:" + userId);
         Address address = getOwned(userId, addressId);
         boolean wasDefault = address.isDefaultAddress();
         apply(address, request);
         if (request.defaultAddress() != null) {
             if (request.defaultAddress()) {
-                addressRepository.clearDefaultForUser(userId);
+                if (!wasDefault) {
+                    addressRepository.clearDefaultForUser(userId);
+                }
                 address.setDefaultAddress(true);
             } else if (wasDefault) {
                 address.setDefaultAddress(false);
@@ -71,6 +79,7 @@ public class AddressService {
 
     @Transactional
     public void delete(UUID userId, UUID addressId) {
+        transactionLocks.acquire("nexacart.address:" + userId);
         Address address = getOwned(userId, addressId);
         addressRepository.delete(address);
         addressRepository.flush();
@@ -79,6 +88,7 @@ public class AddressService {
 
     @Transactional
     public AddressResponse setDefault(UUID userId, UUID addressId) {
+        transactionLocks.acquire("nexacart.address:" + userId);
         Address address = getOwned(userId, addressId);
         if (!address.isDefaultAddress()) {
             addressRepository.clearDefaultForUser(userId);

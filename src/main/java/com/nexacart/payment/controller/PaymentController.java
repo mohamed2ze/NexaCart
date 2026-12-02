@@ -1,5 +1,7 @@
 package com.nexacart.payment.controller;
 
+import com.nexacart.security.JwtSubjects;
+
 import com.nexacart.payment.dto.PaymentResponse;
 import com.nexacart.payment.dto.SimulatePaymentRequest;
 import com.nexacart.payment.service.PaymentService;
@@ -69,6 +71,6 @@ public class PaymentController {
     }
 
     private UUID userId(Jwt jwt) {
-        return UUID.fromString(jwt.getSubject());
+        return JwtSubjects.userId(jwt);
     }
 }

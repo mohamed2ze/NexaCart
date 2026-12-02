@@ -1,6 +1,7 @@
 package com.nexacart.user.service;
 
 import com.nexacart.common.exception.ApiException;
+import com.nexacart.common.persistence.TransactionLockRepository;
 import com.nexacart.common.response.PageResponse;
 import com.nexacart.user.dto.AdminUpdateUserRequest;
 import com.nexacart.user.dto.UpdateProfileRequest;
@@ -21,9 +22,11 @@ import java.util.UUID;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final TransactionLockRepository transactionLocks;
 
-    public UserService(UserRepository userRepository) {
+    public UserService(UserRepository userRepository, TransactionLockRepository transactionLocks) {
         this.userRepository = userRepository;
+        this.transactionLocks = transactionLocks;
     }
 
     @Transactional(readOnly = true)
@@ -56,6 +59,8 @@ public class UserService {
 
     @Transactional
     public UserResponse adminUpdateUser(UUID actorId, UUID userId, AdminUpdateUserRequest request) {
+        // Serialize before loading the target: READ COMMITTED must see the previous winner's commit.
+        transactionLocks.acquire("nexacart.admin.invariant");
         User user = getRequired(userId);
         if (user.getId().equals(actorId) && (request.role() != Role.ADMIN || !request.enabled())) {
             throw ApiException.badRequest(

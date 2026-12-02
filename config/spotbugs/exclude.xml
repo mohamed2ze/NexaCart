@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter>
+    <!-- Confirmed DI false positives, reviewed individually. These exact constructor fields
+         intentionally retain Spring-managed singleton collaborators; copying a repository,
+         service, JdbcTemplate, ObjectMapper or bound configuration would break container ownership.
+         This does NOT exclude DTOs/entities or other bug patterns. -->
+    <Match>
+        <Or>
+            <And><Class name="com.nexacart.address.controller.AddressController"/><Field name="addressService"/></And>
+            <And><Class name="com.nexacart.address.service.AddressService"/><Field name="addressRepository"/></And>
+            <And><Class name="com.nexacart.auth.service.AuthService"/><Field name="revokedTokenRepository"/></And>
+            <And><Class name="com.nexacart.auth.service.RevokedTokenCleanupJob"/><Field name="revokedTokenRepository"/></And>
+            <And><Class name="com.nexacart.cart.controller.CartController"/><Field name="cartService"/></And>
+            <And><Class name="com.nexacart.cart.service.CartService"/><Field name="cartItemRepository"/></And>
+            <And><Class name="com.nexacart.cart.service.CartService"/><Field name="cartRepository"/></And>
+            <And><Class name="com.nexacart.common.persistence.TransactionLockRepository"/><Field name="jdbcTemplate"/></And>
+            <And><Class name="com.nexacart.common.pricing.PricingService"/><Field name="properties"/></And>
+            <And><Class name="com.nexacart.config.DevDataSeeder"/><Field name="addressRepository"/></And>
+            <And><Class name="com.nexacart.config.DevDataSeeder"/><Field name="productService"/></And>
+            <And><Class name="com.nexacart.config.DevDataSeeder"/><Field name="properties"/></And>
+            <And><Class name="com.nexacart.config.ProductionGuard"/><Field name="properties"/></And>
+            <And><Class name="com.nexacart.order.service.OrderService"/><Field name="addressRepository"/></And>
+            <And><Class name="com.nexacart.order.service.OrderService"/><Field name="cartItemRepository"/></And>
+            <And><Class name="com.nexacart.order.service.OrderService"/><Field name="cartRepository"/></And>
+            <And><Class name="com.nexacart.payment.service.PaymentService"/><Field name="properties"/></And>
+            <And><Class name="com.nexacart.product.controller.AdminProductController"/><Field name="productService"/></And>
+            <And><Class name="com.nexacart.product.controller.ProductController"/><Field name="productService"/></And>
+            <And><Class name="com.nexacart.review.controller.ReviewController"/><Field name="reviewService"/></And>
+            <And><Class name="com.nexacart.security.AuthRateLimitFilter"/><Field name="properties"/></And>
+            <And><Class name="com.nexacart.security.JwtTokenValidator"/><Field name="revokedTokenRepository"/></And>
+            <And><Class name="com.nexacart.security.LoginAttemptLimiter"/><Field name="properties"/></And>
+            <And><Class name="com.nexacart.security.SecurityErrorHandler"/><Field name="objectMapper"/></And>
+        </Or>
+        <Method name="&lt;init&gt;"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+</FindBugsFilter>

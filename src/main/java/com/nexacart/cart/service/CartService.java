@@ -14,14 +14,16 @@ import com.nexacart.inventory.entity.Inventory;
 import com.nexacart.product.dto.ProductResponse;
 import com.nexacart.product.entity.Product;
 import com.nexacart.product.repository.ProductRepository;
-import com.nexacart.user.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 @Service
 public class CartService {
@@ -31,20 +33,17 @@ public class CartService {
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
     private final ProductRepository productRepository;
-    private final UserRepository userRepository;
     private final PricingService pricingService;
 
     public CartService(
             CartRepository cartRepository,
             CartItemRepository cartItemRepository,
             ProductRepository productRepository,
-            UserRepository userRepository,
             PricingService pricingService
     ) {
         this.cartRepository = cartRepository;
         this.cartItemRepository = cartItemRepository;
         this.productRepository = productRepository;
-        this.userRepository = userRepository;
         this.pricingService = pricingService;
     }
 
@@ -186,14 +185,27 @@ public class CartService {
     }
 
     private Cart lockOrCreateCart(UUID userId) {
-        return cartRepository.findByUserIdForUpdate(userId).orElseGet(() -> getOrCreateCart(userId));
+        return findOrCreateCart(userId, () -> cartRepository.findByUserIdForUpdate(userId));
     }
 
     private Cart getOrCreateCart(UUID userId) {
-        return cartRepository.findByUserId(userId).orElseGet(() -> {
-            Cart cart = new Cart();
-            cart.setUser(userRepository.getReferenceById(userId));
-            return cartRepository.save(cart);
-        });
+        return findOrCreateCart(userId, () -> cartRepository.findByUserId(userId));
+    }
+
+    private Cart findOrCreateCart(UUID userId, Supplier<Optional<Cart>> lookup) {
+        var existing = lookup.get();
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+        // ON CONFLICT waits for an uncommitted competing insert (including rollback).
+        // A new READ COMMITTED statement then sees the winner. Never save a second entity.
+        for (int attempt = 0; attempt < 3; attempt++) {
+            cartRepository.insertIfAbsent(UUID.randomUUID(), userId, Instant.now());
+            var cart = lookup.get();
+            if (cart.isPresent()) {
+                return cart.get();
+            }
+        }
+        throw ApiException.conflict("CONCURRENT_MODIFICATION", "Cart creation conflicted; retry the request");
     }
 }

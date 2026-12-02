@@ -66,9 +66,23 @@ The login response includes the token, its expiry, and the safe user profile:
 
 CORS only allows origins configured through `NEXACART_CORS_ALLOWED_ORIGINS`. The API allows the methods `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, and `OPTIONS`; the headers `Authorization`, `Content-Type`, and `Idempotency-Key`; and exposes the `Location` response header. Credentials are not allowed.
 
-POST login and registration requests have a fixed-window rate limit keyed by servlet remote address and canonical request path. The default is 10 requests per 60 seconds per endpoint, with separate buckets for login and registration. Percent-encoded and matrix-parameter spellings of an endpoint share its bucket; `X-Forwarded-For` does not select the client address. A blocked request returns `429` with `RATE_LIMIT_EXCEEDED` and a `Retry-After` header. The limiter is in-memory and per instance; integration tests disable it.
+POST login and register have **separate** per-IP fixed-window buckets (default 10 requests per 60
+seconds). Plain and percent-encoded spellings share the canonical endpoint key. Canonicalization
+strips context/matrix parameters, decodes segments without turning `+` into a space, and normalizes
+duplicate slashes/dot segments. Encoded `/` or backslash never creates path structure. Spring
+Security's unchanged strict firewall rejects matrix, duplicate-slash, dot-segment and unsafe
+reserved-encoding requests with 400 before routing; use the documented plain paths.
 
-Login also limits failed attempts per normalized email (trimmed and lower-cased), across client IP addresses. By default, five failures within a 900-second window cause subsequent attempts to return `429 RATE_LIMIT_EXCEEDED` with the remaining window duration in `Retry-After`. Unknown emails, wrong passwords, and disabled accounts all count as failures. A successful login before the limit is reached clears that email's counter; blocked requests do not extend the window. Both limiters are per instance and controlled by `NEXACART_RATE_LIMIT_ENABLED`; set `NEXACART_RATE_LIMIT_ACCOUNT_MAX_ATTEMPTS=0` to disable only account throttling. See [Configuration and operations](OPERATIONS.md#authentication-rate-limiting) for settings.
+Login additionally counts **all attempts**, successful or failed, per normalized email (trim and
+lowercase with `Locale.ROOT`), default **5 attempts per 900 seconds** across client IPs. Success does
+not reset this window. Admission is atomic; request bodies are bound normally, never read by the
+filter. Exhausted limits return `429 RATE_LIMIT_EXCEEDED` with remaining-window `Retry-After`.
+Each map has a hard 10,000-key cap and fails closed for new keys while full. Both controls are
+in-memory, per instance, and reset on restart; use a gateway/shared limiter for replicas. Forwarded
+addresses are accepted only through an explicitly trusted servlet-container proxy, never raw headers.
+`NEXACART_RATE_LIMIT_ENABLED=false` disables both; account-max-attempts `0` disables only account
+limiting. The default test profile disables limits; dedicated security tests explicitly enable them.
+See [Configuration and operations](OPERATIONS.md#authentication-rate-limiting).
 
 ## Endpoint reference
 
@@ -118,6 +132,8 @@ All paths below are relative to `/api/v1`.
 | `sort` | `<field>,<asc|desc>`. Allowed fields: `name`, `price`, `createdAt`, `updatedAt`, `sku`. Default: `createdAt,desc`. Invalid values return `400 INVALID_SORT`. |
 
 Product creation normalizes the SKU to upper case, generates a unique slug, rounds the price to scale 2, sets status to `ACTIVE`, and initializes inventory. `lowStockThreshold` defaults to 5. Product updates do not modify inventory; use the admin inventory endpoint. Products can only be created or updated with an active category.
+
+Unit prices must be between `0.00` and `9,999,999,999.99`, with at most two fractional digits.
 
 ### Reviews
 
@@ -169,6 +185,10 @@ At least one default address is guaranteed whenever the customer has addresses. 
 | `GET /admin/orders/{orderId}/payments` | ADMIN | `200` | Payment history for any order. |
 
 Checkout reserves stock immediately. The order stores immutable product, price, and shipping-address snapshots. The cart must be non-empty (`422 CART_EMPTY`), the address must belong to the customer (`404 ADDRESS_NOT_FOUND`), and every product must be purchasable with sufficient stock (`409 PRODUCT_UNAVAILABLE` or `409 INSUFFICIENT_STOCK`). All mutations occur in one transaction.
+
+Each server-calculated line total, subtotal, shipping and final total is capped at
+`9,999,999,999,999.99`. Checkout exceeding the cap returns `422 ORDER_TOTAL_EXCEEDED` without
+creating an order or changing stock/cart. The maximum unit price × 1000 units is supported.
 
 Status transitions:
 
@@ -226,7 +246,7 @@ A zero delta, both fields, or neither field returns `400 INVALID_STOCK_ADJUSTMEN
 - `405 Method Not Allowed` for unsupported HTTP methods.
 - `409 Conflict` for duplicate data, insufficient stock, invalid state transitions, terminal payment conflicts, and concurrency conflicts.
 - `415 Unsupported Media Type` for a non-JSON content type on a body-bearing request.
-- `422 Unprocessable Content` for an empty cart at checkout.
+- `422 Unprocessable Content` for an empty cart or checkout exceeding the supported monetary cap.
 - `429 Too Many Requests` for login/register rate limits.
 - `500 Internal Server Error` without stack traces or internals.
 - `503 Service Unavailable` when a payment operation requires a provider that is not enabled.
@@ -280,6 +300,7 @@ The rate limiter returns the same envelope with `code: "RATE_LIMIT_EXCEEDED"` an
 | `PRODUCT_UNAVAILABLE` | 409 | Product or its category is inactive. |
 | `QUANTITY_LIMIT_EXCEEDED` | 400 | More than 1000 units of one product in the cart. |
 | `CART_EMPTY` | 422 | Checkout attempted with no cart items. |
+| `ORDER_TOTAL_EXCEEDED` | 422 | A server-calculated order amount exceeds `9,999,999,999,999.99`. |
 | `ADDRESS_NOT_FOUND` | 404 | Address does not exist for this customer. |
 | `INVALID_ORDER_STATUS_TRANSITION` | 409 | Transition is not allowed by the state machine. |
 | `ORDER_NOT_CANCELLABLE` | 409 | Order has already shipped/delivered. |
@@ -295,7 +316,7 @@ The rate limiter returns the same envelope with `code: "RATE_LIMIT_EXCEEDED"` an
 | `LAST_ADMIN` | 409 | Operation would remove the last enabled administrator. |
 | `DATA_CONFLICT` | 409 | A database uniqueness/invariant constraint was violated. |
 | `CONCURRENT_MODIFICATION` | 409 | Optimistic or pessimistic lock conflict. |
-| `RATE_LIMIT_EXCEEDED` | 429 | Login/register IP limit or failed-login account limit exceeded; honor `Retry-After`. |
+| `RATE_LIMIT_EXCEEDED` | 429 | Login/register IP limit or all-attempt login account limit exceeded; honor `Retry-After`. |
 | `INTERNAL_ERROR` | 500 | Unhandled server error; no internals are returned. |
 
 ## Examples

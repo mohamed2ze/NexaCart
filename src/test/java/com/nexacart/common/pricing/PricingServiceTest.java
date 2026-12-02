@@ -10,6 +10,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class PricingServiceTest {
 
+    @Test
+    void orderAmountBoundaryIsExplicitAndNormalized() {
+        var service = new PricingService(new NexaCartProperties());
+        assertThat(service.requireSupportedOrderAmount(new BigDecimal("9999999999999.99")))
+                .isEqualTo(new BigDecimal("9999999999999.99"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> service.requireSupportedOrderAmount(new BigDecimal("10000000000000.00")))
+                .isInstanceOfSatisfying(com.nexacart.common.exception.ApiException.class,
+                        error -> assertThat(error.getCode()).isEqualTo("ORDER_TOTAL_EXCEEDED"));
+    }
+
     private PricingService pricingService;
 
     @BeforeEach
