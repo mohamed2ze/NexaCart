@@ -6,7 +6,7 @@ COPY src ./src
 COPY config ./config
 RUN mvn -B -q -DskipTests package
 
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 RUN apk upgrade --no-cache \
     && addgroup -S nexacart \
     && adduser -S nexacart -G nexacart
