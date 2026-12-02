@@ -62,6 +62,7 @@ nexacart:
     shipping-fee: ${NEXACART_SHIPPING_FEE:5.99}
     free-shipping-threshold: ${NEXACART_FREE_SHIPPING_THRESHOLD:100.00}
     currency: ${NEXACART_CURRENCY:USD}
+    unpaid-expiry-seconds: ${NEXACART_UNPAID_ORDER_EXPIRY_SECONDS:0}
   payments:
     simulator-enabled: ${NEXACART_PAYMENT_SIMULATOR_ENABLED:false}
   rate-limit:

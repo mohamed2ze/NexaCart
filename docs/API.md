@@ -184,6 +184,8 @@ PENDING -> CONFIRMED -> PROCESSING -> SHIPPED -> DELIVERED
 - Invalid transitions return `409 INVALID_ORDER_STATUS_TRANSITION`; setting the same non-cancelled status returns `409 ORDER_STATUS_UNCHANGED`.
 - Admins may confirm an unpaid order deliberately; payment success also confirms a `PENDING` order.
 - Cancelling a paid order refunds the successful payment and restores inventory exactly once.
+- When [unpaid order expiry](OPERATIONS.md#unpaid-order-expiry) is enabled, due unpaid `PENDING`
+  orders become `CANCELLED` and release stock. Poll the order resource for its current status.
 
 ### Payments
 

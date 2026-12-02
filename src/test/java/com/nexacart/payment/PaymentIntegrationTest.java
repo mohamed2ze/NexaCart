@@ -2,6 +2,7 @@ package com.nexacart.payment;
 
 import com.jayway.jsonpath.JsonPath;
 import com.nexacart.support.IntegrationTestBase;
+import com.nexacart.support.PostgresLocks;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
@@ -14,7 +15,6 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -39,7 +39,7 @@ class PaymentIntegrationTest extends IntegrationTestBase {
                         UUID.class, UUID.fromString(scenario.orderId()));
                 var first = executor.submit(complete);
                 var second = executor.submit(complete);
-                awaitTwoOrderLockWaiters();
+                PostgresLocks.awaitTwoOrderLockWaiters(jdbcTemplate);
                 return List.of(first, second);
             });
 
@@ -58,24 +58,6 @@ class PaymentIntegrationTest extends IntegrationTestBase {
         getJson("/api/v1/orders/" + scenario.orderId(), scenario.customer())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CONFIRMED"));
-    }
-
-    private void awaitTwoOrderLockWaiters() {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            jdbcTemplate.execute("select pg_stat_clear_snapshot()");
-            Integer blocked = jdbcTemplate.queryForObject("""
-                    select count(*) from pg_stat_activity
-                    where datname = current_database()
-                      and wait_event_type = 'Lock'
-                      and query ilike '% from orders %for%update%'
-                    """, Integer.class);
-            if (Integer.valueOf(2).equals(blocked)) {
-                return;
-            }
-            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
-        }
-        throw new AssertionError("Both payment requests must reach the order lock before it is released");
     }
 
     @Test

@@ -24,6 +24,8 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     @Query("select p from Payment p where p.id = :id")
     Optional<Payment> findByIdForUpdate(@Param("id") UUID id);
 
+    boolean existsByOrderIdAndStatus(UUID orderId, PaymentStatus status);
+
     Optional<Payment> findFirstByOrderIdAndStatusOrderByCreatedAtDesc(UUID orderId, PaymentStatus status);
 
     @Query("select p from Payment p where p.order.id = :orderId order by p.createdAt desc")

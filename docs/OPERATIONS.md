@@ -39,6 +39,7 @@ The app refuses to start if `NEXACART_JWT_SECRET` is missing, is not valid Base6
 | `NEXACART_SHIPPING_FEE` | No | `5.99` | Flat shipping fee. |
 | `NEXACART_FREE_SHIPPING_THRESHOLD` | No | `100.00` | Free-shipping subtotal threshold. |
 | `NEXACART_CURRENCY` | No | `USD` | ISO currency code stored on orders/payments. |
+| `NEXACART_UNPAID_ORDER_EXPIRY_SECONDS` | No | `0` | Age in seconds after which an unpaid pending order qualifies for automatic cancellation. Zero disables expiry. |
 | `NEXACART_PAYMENT_SIMULATOR_ENABLED` | No | `false` (`true` in `dev`) | Enables the development payment simulator. Ignored in `prod`/`production`, where it is always blocked. |
 | `NEXACART_RATE_LIMIT_ENABLED` | No | `true` | Enables both auth-endpoint IP limiting and failed-login account throttling. |
 | `NEXACART_RATE_LIMIT_MAX_ATTEMPTS` | No | `10` | Requests per IP and endpoint per window. |
@@ -182,16 +183,29 @@ Use the **Authorize** button in Swagger UI with a token from the login endpoint.
 - Access tokens cannot be un-issued except through the denylist (logout), account disablement, or role changes. There are no refresh tokens or token families.
 - Every authenticated request performs database checks for revocation and current role. This is a deliberate security-over-latency trade-off.
 - The payment simulator is development-only and does not represent a production payment integration.
-- Order creation reserves stock immediately by deducting it. There is no scheduled expiration for unpaid orders yet.
+- Order creation reserves stock immediately by deducting it. [Unpaid order expiry](#unpaid-order-expiry) can release abandoned reservations.
 - Admin status changes are trusted administrative operations; an admin may confirm an unpaid order deliberately.
 - Swagger/OpenAPI is public in `dev`. Disable it in `prod` (the default in `application-prod.yml`).
 - The project does not include TLS termination, a reverse proxy, secrets management, or a hardened production deployment manifest; those belong to the hosting platform.
+
+## Unpaid order expiry
+
+Set `NEXACART_UNPAID_ORDER_EXPIRY_SECONDS` to a positive value such as `3600` to enable expiry.
+The job considers up to 100 pending orders each minute, oldest first. A due order becomes
+`CANCELLED` through the normal cancellation transaction. It releases inventory and closes any
+pending payment. The ledger identifies the expiry in its reason and leaves the actor empty.
+An order confirmed manually or with a successful payment keeps its reservation.
+
+The job measures age from the original creation time, including orders placed before expiry was
+enabled. Review the existing pending backlog before turning it on or shortening the window.
+A failed cancellation leaves its order pending, logs the order ID, and lets the sweep move on.
+After a failed stock restore, lower available stock to make room and let a later sweep retry,
+or retry cancellation through the API.
 
 ## Known limitations
 
 - No refresh tokens, email verification, password reset, or multi-factor authentication.
 - No discount-code engine; `discountAmount` is a persisted field currently always `0.00`.
-- No order-expiration scheduler for abandoned `PENDING` orders.
 - No email/SMS notifications, outbox, or message broker.
 - No product variants/options or per-variant inventory.
 - No real payment-provider integration.
@@ -204,7 +218,6 @@ Use the **Authorize** button in Swagger UI with a token from the login endpoint.
 ## Potential future improvements
 
 - Real payment-provider adapter with signed webhooks, provider event deduplication, and asynchronous refunds.
-- Expirable stock reservations for unpaid orders (scheduled job plus reservation table or `expires_at`).
 - Refresh-token rotation and token-family revocation.
 - Redis-backed distributed rate limiting/caching.
 - Transactional outbox plus email notifications for order events.

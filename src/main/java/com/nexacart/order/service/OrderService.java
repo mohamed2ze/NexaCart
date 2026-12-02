@@ -284,7 +284,8 @@ public class OrderService {
                     "Orders can only be cancelled before processing begins"
             );
         }
-        return cancelLocked(order, userId);
+        cancelLocked(order, userId, "Order cancellation");
+        return OrderResponse.from(order);
     }
 
     @Transactional
@@ -300,7 +301,8 @@ public class OrderService {
                         "Shipped or delivered orders cannot be cancelled"
                 );
             }
-            return cancelLocked(order, actorId);
+            cancelLocked(order, actorId, "Order cancellation");
+            return OrderResponse.from(order);
         }
         if (order.getStatus() == targetStatus) {
             throw ApiException.conflict("ORDER_STATUS_UNCHANGED", "Order already has status " + targetStatus);
@@ -311,14 +313,25 @@ public class OrderService {
         return OrderResponse.from(order);
     }
 
-    private OrderResponse cancelLocked(Order order, UUID actorId) {
-        User actor = userRepository.getReferenceById(actorId);
+    @Transactional
+    public void expirePendingOrder(UUID orderId, Instant cutoff) {
+        Order order = orderRepository.findByIdForUpdate(orderId).orElse(null);
+        if (order == null || order.getStatus() != OrderStatus.PENDING || order.getCreatedAt().isAfter(cutoff)) {
+            return;
+        }
+        if (paymentRepository.existsByOrderIdAndStatus(orderId, PaymentStatus.SUCCEEDED)) {
+            return;
+        }
+        cancelLocked(order, null, "Unpaid order expired");
+    }
+
+    private void cancelLocked(Order order, UUID actorId, String reason) {
+        User actor = actorId == null ? null : userRepository.getReferenceById(actorId);
         refundOrFailPayments(order);
-        restoreInventory(order, actor);
+        restoreInventory(order, actor, reason);
         order.setStatus(OrderStatus.CANCELLED);
         order.setCancelledAt(Instant.now());
         orderRepository.saveAndFlush(order);
-        return OrderResponse.from(order);
     }
 
     private void refundOrFailPayments(Order order) {
@@ -338,7 +351,7 @@ public class OrderService {
         }
     }
 
-    private void restoreInventory(Order order, User actor) {
+    private void restoreInventory(Order order, User actor, String reason) {
         Map<UUID, Long> quantityByProduct = new HashMap<>();
         for (OrderItem item : order.getItems()) {
             if (item.getProduct() == null) {
@@ -384,7 +397,7 @@ public class OrderService {
                     restock.quantity(),
                     restock.previous(),
                     restored,
-                    "Order cancellation",
+                    reason,
                     order.getId(),
                     actor
             );

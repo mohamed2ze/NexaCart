@@ -198,7 +198,9 @@ stateDiagram-v2
 - Admin cancellation: also `PROCESSING`.
 - No cancellation after `SHIPPED`.
 - Invalid or skipped transitions return HTTP 409.
-- Stock is deducted at order creation, so a `PENDING` order holds its stock. There is currently no unpaid-order expiry job.
+- Stock is deducted at order creation. Optional [unpaid order expiry](OPERATIONS.md#unpaid-order-expiry)
+  scans older pending orders in bounded batches and rechecks state and payment under the order lock.
+  Expiry uses cancellation so stock and pending payments change in the same transaction.
 
 ## 6. Payments
 

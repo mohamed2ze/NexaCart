@@ -390,7 +390,7 @@
           "name": "Cancel order",
           "request": {
             "method": "POST",
-            "description": "Only PENDING and CONFIRMED orders can be cancelled. If you run the administrator fulfillment requests first, cancellation is rejected; use a new order to exercise this request.",
+            "description": "Customers can cancel PENDING and CONFIRMED orders. Repeating cancellation returns the existing CANCELLED order, including orders cancelled by configured expiry. If you already ran the administrator fulfillment requests, use a new order.",
             "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
             "url": "{{baseUrl}}/api/v1/orders/{{orderId}}/cancel"
           }

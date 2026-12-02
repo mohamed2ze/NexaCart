@@ -46,6 +46,7 @@ public class NexaCartProperties {
         private BigDecimal shippingFee = new BigDecimal("5.99");
         private BigDecimal freeShippingThreshold = new BigDecimal("100.00");
         private String currency = "USD";
+        private int unpaidExpirySeconds;
     }
 
     @Getter
