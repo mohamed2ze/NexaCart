@@ -17,7 +17,8 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("NexaCart API")
                         .version("v1")
-                        .description("E-commerce REST API with JWT authentication, inventory control, orders, payments, and reviews.")
+                        .description("E-commerce REST API with JWT authentication, inventory control, "
+                                + "orders, payments, and reviews.")
                         .contact(new Contact().name("NexaCart Engineering")))
                 .components(new Components()
                         .addSecuritySchemes("bearerAuth", new SecurityScheme()

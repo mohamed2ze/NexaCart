@@ -10,6 +10,7 @@
 | Contribute code or tests | [Development guide](DEVELOPMENT.md) |
 | Call the API | [API guide](API.md) |
 | Look up profiles, settings, or CI | [Configuration and operations](OPERATIONS.md) |
+| Deploy and recover production | [Production runbook](PRODUCTION.md) |
 | Diagnose a failure | [Troubleshooting](TROUBLESHOOTING.md) |
 | See the historical delivery snapshot | [Engineering handoff](HANDOFF.md) |
 | Try the main API flows | [Postman collection](nexacart.postman_collection.json) |

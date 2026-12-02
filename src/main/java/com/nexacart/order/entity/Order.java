@@ -38,16 +38,16 @@ public class Order extends BaseEntity {
     @Column(nullable = false, length = 20)
     private OrderStatus status = OrderStatus.PENDING;
 
-    @Column(nullable = false, precision = 12, scale = 2)
+    @Column(nullable = false, precision = 18, scale = 2)
     private BigDecimal subtotal;
 
-    @Column(name = "shipping_cost", nullable = false, precision = 12, scale = 2)
+    @Column(name = "shipping_cost", nullable = false, precision = 18, scale = 2)
     private BigDecimal shippingCost;
 
-    @Column(name = "discount_amount", nullable = false, precision = 12, scale = 2)
+    @Column(name = "discount_amount", nullable = false, precision = 18, scale = 2)
     private BigDecimal discountAmount;
 
-    @Column(name = "total_amount", nullable = false, precision = 12, scale = 2)
+    @Column(name = "total_amount", nullable = false, precision = 18, scale = 2)
     private BigDecimal totalAmount;
 
     @Column(nullable = false, length = 3)

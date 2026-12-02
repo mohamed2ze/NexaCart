@@ -2,7 +2,21 @@ spring:
   datasource:
     url: ${DB_URL}
     username: ${DB_USER}
-    password: ${DB_PASSWORD}
+    password: ${DB_PASSWORD:}
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
+    address: ${MANAGEMENT_ADDRESS:127.0.0.1}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
 
 springdoc:
   api-docs:
@@ -12,6 +26,6 @@ springdoc:
 
 nexacart:
   payments:
-    simulator-enabled: false
+    simulator-enabled: ${NEXACART_PAYMENT_SIMULATOR_ENABLED:false}
   seed:
-    enabled: false
+    enabled: ${NEXACART_SEED_ENABLED:false}

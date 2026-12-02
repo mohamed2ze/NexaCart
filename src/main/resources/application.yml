@@ -1,6 +1,9 @@
 spring:
   application:
     name: nexacart
+  profiles:
+    group:
+      production: prod
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/nexacart}
     username: ${DB_USER:nexacart}
@@ -24,9 +27,15 @@ spring:
     clean-disabled: true
   lifecycle:
     timeout-per-shutdown-phase: 20s
+  config:
+    import: optional:configtree:/run/secrets/
 
 server:
   port: ${SERVER_PORT:8080}
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:none}
+  tomcat:
+    remoteip:
+      internal-proxies: ${TRUSTED_PROXY_REGEX:}
   shutdown: graceful
   error:
     include-message: never
@@ -34,6 +43,24 @@ server:
     include-binding-errors: never
 
 management:
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
+    export:
+      otlp:
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
+  prometheus:
+    metrics:
+      export:
+        enabled: ${NEXACART_PROMETHEUS_ENABLED:false}
   endpoints:
     web:
       exposure:
@@ -41,6 +68,8 @@ management:
   endpoint:
     health:
       show-details: never
+      probes:
+        enabled: true
 
 springdoc:
   swagger-ui:
@@ -72,7 +101,7 @@ nexacart:
     account-max-attempts: ${NEXACART_RATE_LIMIT_ACCOUNT_MAX_ATTEMPTS:5}
     account-window-seconds: ${NEXACART_RATE_LIMIT_ACCOUNT_WINDOW_SECONDS:900}
   seed:
-    enabled: false
+    enabled: ${NEXACART_SEED_ENABLED:false}
     admin-email: ${NEXACART_ADMIN_EMAIL:admin@nexacart.local}
     admin-password: ${NEXACART_ADMIN_PASSWORD:}
     customer-password: ${NEXACART_SEED_CUSTOMER_PASSWORD:}

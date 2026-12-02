@@ -1,0 +1,38 @@
+{
+    email {$ACME_EMAIL}
+    admin off
+}
+
+# Container-local check, not published by Compose.
+http://:8080 {
+    respond /healthz "ok" 200
+}
+
+{$SITE_ADDRESS} {
+    encode zstd gzip
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy no-referrer
+        Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+        -Server
+    }
+    @health path /actuator/health /actuator/health/liveness /actuator/health/readiness
+    handle @health {
+        reverse_proxy app:8081 {
+            header_up -Forwarded
+        }
+    }
+    @management path /actuator /actuator/* /v3/api-docs* /swagger-ui*
+    handle @management {
+        respond 404
+    }
+    handle {
+        reverse_proxy app:8080 {
+            # Caddy overwrites X-Forwarded-* by default; do not configure trusted_proxies
+            # for arbitrary incoming clients. The app trusts only this proxy's fixed IP.
+            header_up -Forwarded
+        }
+    }
+}

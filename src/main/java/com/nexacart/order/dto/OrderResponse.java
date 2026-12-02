@@ -23,6 +23,10 @@ public record OrderResponse(
         Instant updatedAt
 ) {
 
+    public OrderResponse {
+        items = List.copyOf(items);
+    }
+
     public static OrderResponse from(Order order) {
         return new OrderResponse(
                 order.getId(),

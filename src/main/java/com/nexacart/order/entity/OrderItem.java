@@ -41,6 +41,6 @@ public class OrderItem extends BaseEntity {
     @Column(nullable = false)
     private int quantity;
 
-    @Column(name = "line_total", nullable = false, precision = 12, scale = 2)
+    @Column(name = "line_total", nullable = false, precision = 18, scale = 2)
     private BigDecimal lineTotal;
 }

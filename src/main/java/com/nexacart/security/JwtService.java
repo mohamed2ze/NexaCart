@@ -20,25 +20,26 @@ import java.util.List;
 import java.util.UUID;
 
 @Service
-public class JwtService {
+public final class JwtService {
 
-    private final NexaCartProperties properties;
+    private final String issuer;
+    private final long ttlSeconds;
     private final JwtEncoder jwtEncoder;
     private final SecretKey key;
 
     public JwtService(NexaCartProperties properties) {
-        this.properties = properties;
+        this.issuer = properties.getSecurity().getJwt().getIssuer();
+        this.ttlSeconds = properties.getSecurity().getJwt().getAccessTokenTtlSeconds();
         this.key = buildKey(properties.getSecurity().getJwt().getSecret());
         this.jwtEncoder = new NimbusJwtEncoder(new ImmutableSecret<>(key));
     }
 
     public IssuedToken issue(User user) {
         Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
-        long ttlSeconds = properties.getSecurity().getJwt().getAccessTokenTtlSeconds();
         Instant expiresAt = now.plusSeconds(ttlSeconds);
         String jti = UUID.randomUUID().toString();
         JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer(properties.getSecurity().getJwt().getIssuer())
+                .issuer(issuer)
                 .subject(user.getId().toString())
                 .issuedAt(now)
                 .expiresAt(expiresAt)

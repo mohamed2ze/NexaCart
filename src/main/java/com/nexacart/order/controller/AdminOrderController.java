@@ -1,5 +1,7 @@
 package com.nexacart.order.controller;
 
+import com.nexacart.security.JwtSubjects;
+
 import com.nexacart.common.response.PageResponse;
 import com.nexacart.order.dto.AdminOrderSummaryResponse;
 import com.nexacart.order.dto.OrderResponse;
@@ -65,7 +67,7 @@ public class AdminOrderController {
             @PathVariable UUID orderId,
             @Valid @RequestBody UpdateOrderStatusRequest request
     ) {
-        return orderService.updateStatusByAdmin(UUID.fromString(jwt.getSubject()), orderId, request.status());
+        return orderService.updateStatusByAdmin(JwtSubjects.userId(jwt), orderId, request.status());
     }
 
     @GetMapping("/{orderId}/payments")

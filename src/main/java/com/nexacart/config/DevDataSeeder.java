@@ -26,7 +26,7 @@ import java.util.UUID;
 
 @Slf4j
 @Component
-@Profile("dev")
+@Profile("dev & !prod & !production")
 @ConditionalOnProperty(prefix = "nexacart.seed", name = "enabled", havingValue = "true")
 public class DevDataSeeder implements ApplicationRunner {
 

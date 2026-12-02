@@ -46,7 +46,7 @@
         {
           "name": "Login customer",
           "request": {
-            "description": "Subject to the per-IP limit and a failed-login limit per normalized email (default: five failures in 900 seconds). Exhausted limits return 429 RATE_LIMIT_EXCEEDED; honor Retry-After before retrying.",
+            "description": "Subject to the canonical-endpoint per-IP limit and an all-attempt login limit per normalized email (default: five attempts in 900 seconds, including successes; no success reset). Exhausted limits return 429 RATE_LIMIT_EXCEEDED; honor Retry-After before retrying.",
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/auth/login",
@@ -70,7 +70,7 @@
         {
           "name": "Login admin",
           "request": {
-            "description": "Subject to the same per-IP and per-email failed-login limits as customer login. Exhausted limits return 429 RATE_LIMIT_EXCEEDED; honor Retry-After before retrying.",
+            "description": "Subject to the same per-IP and per-email all-attempt login limits as customer login. Exhausted limits return 429 RATE_LIMIT_EXCEEDED; honor Retry-After before retrying.",
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/auth/login",
@@ -290,6 +290,7 @@
         {
           "name": "Create order (idempotent)",
           "request": {
+            "description": "Server-side checkout; each line/subtotal/shipping/total must not exceed 9999999999999.99. Exceeding the bound returns 422 ORDER_TOTAL_EXCEEDED and leaves the cart/inventory unchanged. Maximum unit price times 1000 units is supported.",
             "method": "POST",
             "header": [
               { "key": "Authorization", "value": "Bearer {{customerToken}}" },

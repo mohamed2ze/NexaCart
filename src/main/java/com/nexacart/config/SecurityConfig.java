@@ -6,6 +6,7 @@ import com.nexacart.security.JwtTokenValidator;
 import com.nexacart.security.SecurityErrorHandler;
 import com.nexacart.user.repository.UserRepository;
 import org.springframework.context.annotation.Bean;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
@@ -36,12 +37,21 @@ import java.util.UUID;
 public class SecurityConfig {
 
     @Bean
+    public FilterRegistrationBean<AuthRateLimitFilter> authRateLimitRegistration(AuthRateLimitFilter filter) {
+        var registration = new FilterRegistrationBean<>(filter);
+        // Only run inside the SecurityFilterChain, after StrictHttpFirewall, not twice as a servlet filter.
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder(12);
     }
 
     @Bean
-    public JwtDecoder jwtDecoder(JwtService jwtService, JwtTokenValidator tokenValidator, NexaCartProperties properties) {
+    public JwtDecoder jwtDecoder(JwtService jwtService, JwtTokenValidator tokenValidator,
+                                 NexaCartProperties properties) {
         NimbusJwtDecoder decoder = jwtService.createDecoder();
         decoder.setJwtValidator(new org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(properties.getSecurity().getJwt().getIssuer()),
@@ -59,8 +69,12 @@ public class SecurityConfig {
 
     private Collection<GrantedAuthority> currentAuthorities(Jwt jwt, UserRepository userRepository) {
         UUID userId;
+        String subject = jwt.getSubject();
+        if (subject == null) {
+            return List.of();
+        }
         try {
-            userId = UUID.fromString(jwt.getSubject());
+            userId = UUID.fromString(subject);
         } catch (IllegalArgumentException ex) {
             return List.of();
         }
@@ -89,6 +103,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/products/**", "/api/v1/categories/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2

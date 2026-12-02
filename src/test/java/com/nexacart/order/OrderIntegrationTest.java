@@ -6,6 +6,7 @@ import com.nexacart.order.dto.CreateOrderRequest;
 import com.nexacart.order.dto.OrderResponse;
 import com.nexacart.order.service.OrderService;
 import com.nexacart.support.IntegrationTestBase;
+import com.nexacart.support.ConcurrentCalls;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
@@ -216,6 +217,47 @@ class OrderIntegrationTest extends IntegrationTestBase {
                 "select count(*) from inventory_transactions where transaction_type = 'ORDER_DEDUCTION'",
                 Integer.class
         )).isEqualTo(1);
+    }
+
+    @Test
+    void reversedMultiItemCartsAcquireInventoryInOneOrderWithoutDeadlock() throws Exception {
+        String admin = createAdmin("lock-order-admin@example.com");
+        UUID category = createCategory(admin, "Lock ordering");
+        UUID a = createProduct(admin, category, "LOCK-A", "Product A", "10.00", 2);
+        UUID b = createProduct(admin, category, "LOCK-B", "Product B", "20.00", 2);
+        String first = registerCustomer("lock-first@example.com");
+        String second = registerCustomer("lock-second@example.com");
+        UUID firstId = userId(first);
+        UUID secondId = userId(second);
+        UUID firstAddress = createAddress(first);
+        UUID secondAddress = createAddress(second);
+        addToCart(first, a, 1);
+        addToCart(first, b, 1);
+        addToCart(second, b, 1);
+        addToCart(second, a, 1);
+
+        var outcomes = ConcurrentCalls.run(
+                () -> orderService.createOrder(firstId, "two-locks-first", new CreateOrderRequest(firstAddress)),
+                () -> orderService.createOrder(secondId, "two-locks-second", new CreateOrderRequest(secondAddress)));
+        assertThat(outcomes).allSatisfy(outcome -> assertThat(outcome.error()).isNull());
+        assertThat(stock(a)).isZero();
+        assertThat(stock(b)).isZero();
+        assertThat(jdbcTemplate.queryForObject("""
+                select count(*) from inventory_transactions
+                where transaction_type = 'ORDER_DEDUCTION' and delta = -1
+                """, Integer.class)).isEqualTo(4);
+        for (UUID product : new UUID[]{a, b}) {
+            assertThat(jdbcTemplate.queryForList("""
+                    select previous_quantity from inventory_transactions
+                    where product_id = ? and transaction_type = 'ORDER_DEDUCTION'
+                    order by previous_quantity desc
+                    """, Integer.class, product)).containsExactly(2, 1);
+            assertThat(jdbcTemplate.queryForList("""
+                    select new_quantity from inventory_transactions
+                    where product_id = ? and transaction_type = 'ORDER_DEDUCTION'
+                    order by previous_quantity desc
+                    """, Integer.class, product)).containsExactly(1, 0);
+        }
     }
 
     @Test
