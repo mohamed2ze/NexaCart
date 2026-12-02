@@ -335,5 +335,6 @@ Dependabot monitors Maven, GitHub Actions, Docker and both Compose manifests wee
 updates are grouped; majors require individual review and nothing is auto-merged. Keep Dependabot
 alerts/security updates enabled in repository settings; the config does not disable security fixes.
 
-The Dockerfile is a multi-stage Java 21 build. Root Compose is localhost-only development;
+The Dockerfile is a multi-stage Java 21 build. The runtime stage installs current security
+updates from its Alpine release before switching to a non-root user. Root Compose binds to localhost;
 `deploy/prod/` plus [PRODUCTION.md](PRODUCTION.md) is the separate production reference.
