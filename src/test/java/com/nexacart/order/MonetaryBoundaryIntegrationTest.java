@@ -31,7 +31,8 @@ class MonetaryBoundaryIntegrationTest extends IntegrationTestBase {
                 .isEqualByComparingTo("9999999999990.00");
         assertThat(jdbcTemplate.queryForObject("""
                 select numeric_precision from information_schema.columns
-                where table_name = 'order_items' and column_name = 'line_total'
+                where table_schema = current_schema()
+                  and table_name = 'order_items' and column_name = 'line_total'
                 """, Integer.class)).isEqualTo(18);
     }
 

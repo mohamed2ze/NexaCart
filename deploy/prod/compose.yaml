@@ -132,6 +132,7 @@ networks:
     ipam:
       config:
         - subnet: 172.30.0.0/28
+          ip_range: 172.30.0.8/29 # Keep the proxy address outside the dynamic pool.
   telemetry:
     internal: true
   ingress: {}

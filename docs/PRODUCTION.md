@@ -8,8 +8,9 @@ Payments remain unavailable in production until a real provider is implemented. 
 
 - Linux host with supported Docker Engine/Compose, persistent encrypted storage, DNS, and
   inbound TCP 80/443 (UDP 443 optional). Restrict SSH and Docker administration to operators.
-- Reserve the unused `172.30.0.0/28` subnet. If changing it, change **both** the proxy static
-  address and the app's exact `TRUSTED_PROXY_REGEX`; never trust an entire Internet-facing range.
+- Reserve the unused `172.30.0.0/28` subnet. The dynamic pool `172.30.0.8/29` leaves the
+  proxy's fixed address outside the pool. If changing the subnet, update the pool, proxy address,
+  and app's exact `TRUSTED_PROXY_REGEX` together.
 - A secret manager, an OTLP backend if enabled, encrypted offsite backups, and tested restore access.
 - Run `mvn clean verify` and the CI security gates. Review the SBOM and scan reports. Prefer an
   approved registry image pinned by digest via `NEXACART_IMAGE` rather than rebuilding on a host.
