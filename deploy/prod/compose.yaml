@@ -1,7 +1,7 @@
 # Single-host reference, NOT a replacement for a managed platform or tested HA/DR design.
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_DB: nexacart
       POSTGRES_USER: postgres
