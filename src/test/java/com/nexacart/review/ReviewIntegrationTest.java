@@ -32,6 +32,11 @@ class ReviewIntegrationTest extends IntegrationTestBase {
 
         moveToDelivered(admin, orderId);
 
+        UUID otherProduct = createProduct(admin, category, "REV-2", "Other Product", "35.00", 10);
+        postJson("/api/v1/products/" + otherProduct + "/reviews", buyer, Map.of("rating", 5))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("REVIEW_NOT_ELIGIBLE"));
+
         postJson("/api/v1/products/" + product + "/reviews", other, Map.of(
                         "rating", 1,
                         "title", "Fake review"

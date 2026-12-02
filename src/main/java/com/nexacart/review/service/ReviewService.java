@@ -65,12 +65,8 @@ public class ReviewService {
     @Transactional
     public ReviewResponse create(UUID userId, UUID productId, ReviewRequest request) {
         Product product = getPublicProduct(productId);
-        boolean verified = orderItemRepository.existsPurchaseWithStatus(
-                userId,
-                productId,
-                OrderStatus.DELIVERED
-        );
-        if (!verified) {
+        if (!orderItemRepository.existsByProductIdAndOrderUserIdAndOrderStatus(
+                productId, userId, OrderStatus.DELIVERED)) {
             throw ApiException.forbidden(
                     "REVIEW_NOT_ELIGIBLE",
                     "Only customers with a delivered purchase of this product can review it"
