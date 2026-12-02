@@ -42,6 +42,16 @@ Once running:
 - OpenAPI JSON: <http://localhost:8080/v3/api-docs>
 - Health: <http://localhost:8080/actuator/health>
 
+## API and checkout
+
+The Orders section in Swagger UI lists endpoints for creating, viewing, and cancelling orders. See the [order API reference](docs/API.md#orders) for request headers and examples.
+
+![Swagger UI Orders section showing the list, detail, create, and cancel endpoints](docs/images/swagger-orders.png)
+
+Checkout saves the order, deducts stock, records the inventory change, and clears the cart in one transaction. See the [checkout transaction](docs/ARCHITECTURE.md#order-creation) for lock ordering and retries.
+
+![Checkout transaction showing the cart lock, stock and price validation, atomic writes, and idempotent retries](docs/images/checkout-flow.png)
+
 ## Verification
 
 The test suite uses PostgreSQL 17 through Testcontainers, so Docker must be running.
