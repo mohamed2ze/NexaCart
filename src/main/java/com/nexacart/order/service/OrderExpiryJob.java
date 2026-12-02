@@ -14,7 +14,7 @@ import java.time.Instant;
 
 @Slf4j
 @Component
-class OrderExpiryJob {
+final class OrderExpiryJob {
 
     private static final int BATCH_SIZE = 100;
 
