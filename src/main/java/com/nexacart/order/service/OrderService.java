@@ -43,6 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -57,8 +58,6 @@ public class OrderService {
     private static final int MAX_PAGE_SIZE = 100;
     private static final Set<OrderStatus> CUSTOMER_CANCELLABLE =
             EnumSet.of(OrderStatus.PENDING, OrderStatus.CONFIRMED);
-    private static final Set<OrderStatus> ADMIN_CANCELLABLE =
-            EnumSet.of(OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.PROCESSING);
 
     private final OrderRepository orderRepository;
     private final CartRepository cartRepository;
@@ -295,7 +294,7 @@ public class OrderService {
             if (order.getStatus() == OrderStatus.CANCELLED) {
                 return OrderResponse.from(order);
             }
-            if (!ADMIN_CANCELLABLE.contains(order.getStatus())) {
+            if (!OrderStateMachine.canTransition(order.getStatus(), OrderStatus.CANCELLED)) {
                 throw ApiException.conflict(
                         "ORDER_NOT_CANCELLABLE",
                         "Shipped or delivered orders cannot be cancelled"
@@ -340,13 +339,13 @@ public class OrderService {
     }
 
     private void restoreInventory(Order order, User actor) {
-        Map<UUID, Integer> quantityByProduct = new HashMap<>();
+        Map<UUID, Long> quantityByProduct = new HashMap<>();
         for (OrderItem item : order.getItems()) {
             if (item.getProduct() == null) {
                 continue;
             }
             UUID productId = item.getProduct().getId();
-            quantityByProduct.merge(productId, item.getQuantity(), Integer::sum);
+            quantityByProduct.merge(productId, (long) item.getQuantity(), Long::sum);
         }
         List<UUID> productIds = quantityByProduct.keySet().stream().sorted().toList();
         List<Inventory> inventories = inventoryRepository.findAllByProductIdInForUpdate(productIds);
@@ -354,6 +353,7 @@ public class OrderService {
         for (Inventory inventory : inventories) {
             byProduct.put(inventory.getProduct().getId(), inventory);
         }
+        List<InventoryRestock> restocks = new ArrayList<>(productIds.size());
         for (UUID productId : productIds) {
             Inventory inventory = byProduct.get(productId);
             if (inventory == null) {
@@ -362,22 +362,36 @@ public class OrderService {
                         "Cannot restore inventory because a product inventory record is missing"
                 );
             }
-            int quantity = quantityByProduct.get(productId);
+            long quantity = quantityByProduct.get(productId);
             int previous = inventory.getQuantity();
-            int restored = previous + quantity;
+            if (quantity > Integer.MAX_VALUE - previous) {
+                throw ApiException.conflict(
+                        "STOCK_LIMIT_EXCEEDED",
+                        "Cannot restore stock for product " + productId
+                                + ". Ask an administrator to lower available stock"
+                );
+            }
+            restocks.add(new InventoryRestock(inventory, previous, (int) quantity));
+        }
+        for (InventoryRestock restock : restocks) {
+            Inventory inventory = restock.inventory();
+            int restored = restock.previous() + restock.quantity();
             inventory.setQuantity(restored);
             inventoryRepository.save(inventory);
             recordInventoryTransaction(
                     inventory.getProduct(),
                     InventoryTransactionType.ORDER_RESTOCK,
-                    quantity,
-                    previous,
+                    restock.quantity(),
+                    restock.previous(),
                     restored,
                     "Order cancellation",
                     order.getId(),
                     actor
             );
         }
+    }
+
+    private record InventoryRestock(Inventory inventory, int previous, int quantity) {
     }
 
     private void validateLineForCheckout(CartItem cartItem, Inventory inventory) {

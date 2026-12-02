@@ -1,6 +1,7 @@
 package com.nexacart.inventory.repository;
 
 import com.nexacart.inventory.entity.Inventory;
+import com.nexacart.order.entity.OrderStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -34,6 +35,13 @@ public interface InventoryRepository extends JpaRepository<Inventory, UUID> {
             order by p.id
             """)
     List<Inventory> findAllByProductIdInForUpdate(@Param("productIds") Collection<UUID> productIds);
+
+    @Query("""
+            select coalesce(sum(item.quantity), 0) from OrderItem item
+            where item.product.id = :productId and item.order.status in :statuses
+            """)
+    long sumReservedQuantity(@Param("productId") UUID productId,
+                             @Param("statuses") Collection<OrderStatus> statuses);
 
     @Query("""
             select i from Inventory i

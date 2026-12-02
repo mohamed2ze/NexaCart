@@ -161,6 +161,10 @@ Cancellation locks the order first, then lock-sorts inventory rows before restor
 
 ### Inventory locking choice
 
+An increase in available stock leaves room for all units in cancellable orders, up to PostgreSQL's
+`INTEGER` limit. The adjustment calculates headroom after locking the inventory row, which
+serializes it with checkout and cancellation. A decrease can repair a legacy over-capacity balance.
+
 A pessimistic `SELECT ... FOR UPDATE` strategy was chosen over optimistic retries or a raw atomic decrement because checkout needs consistent reads of multiple inventory rows plus exact pre/post quantities for the audit ledger. The database constraint `quantity >= 0` remains a second line of defense.
 
 An atomic `UPDATE inventory SET quantity = quantity - :n WHERE quantity >= :n` would be faster but would require separate follow-up reads/ledger logic and complicates multi-item atomic validation and error reporting. The project's scale assumptions favor clarity and correctness.

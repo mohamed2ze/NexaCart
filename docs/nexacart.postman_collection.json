@@ -549,6 +549,7 @@
               { "key": "Content-Type", "value": "application/json" }
             ],
             "url": "{{baseUrl}}/api/v1/admin/inventory/{{productId}}/stock",
+            "description": "An increase must leave room to restore units from cancellable orders. Over-capacity adjustments return 409 STOCK_LIMIT_EXCEEDED.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"delta\": -2,\n  \"reason\": \"Damaged units removed\"\n}"

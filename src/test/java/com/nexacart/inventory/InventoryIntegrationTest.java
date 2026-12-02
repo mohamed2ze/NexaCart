@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -85,6 +86,68 @@ class InventoryIntegrationTest extends IntegrationTestBase {
                 ))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("NO_STOCK_CHANGE"));
+    }
+
+    @Test
+    void stockIncreaseLeavesRoomToRestoreCancellableOrders() throws Exception {
+        String admin = createAdmin("stock-bound-admin@example.com");
+        UUID category = createCategory(admin, "Stock Bound");
+        UUID product = createProduct(admin, category, "INV-BOUND", "Bounded Stock", "15.00", Integer.MAX_VALUE);
+        String customer = registerCustomer("stock-bound-customer@example.com");
+        UUID address = createAddress(customer);
+        addToCart(customer, product, 1);
+        String orderId = id(placeOrder(customer, "stock-bound", address));
+        String stockPath = "/api/v1/admin/inventory/" + product + "/stock";
+
+        patchJson(stockPath, admin, Map.of("quantity", Integer.MAX_VALUE, "reason", "Set to capacity"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("STOCK_LIMIT_EXCEEDED"));
+        patchJson(stockPath, admin, Map.of("delta", 2, "reason", "Would overflow"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("STOCK_LIMIT_EXCEEDED"));
+        assertThat(stock(product)).isEqualTo(Integer.MAX_VALUE - 1L);
+        assertThat(jdbcTemplate.queryForObject("select count(*) from inventory_transactions", Integer.class))
+                .isEqualTo(2);
+
+        postJson("/api/v1/orders/" + orderId + "/cancel", customer, Map.of())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+        assertThat(stock(product)).isEqualTo(Integer.MAX_VALUE);
+    }
+
+    @Test
+    void cancellationCanBeRetriedAfterCorrectingLegacyOverCapacityStock() throws Exception {
+        String admin = createAdmin("legacy-stock-admin@example.com");
+        UUID category = createCategory(admin, "Legacy Stock");
+        UUID product = createProduct(admin, category, "INV-LEGACY", "Legacy Over Capacity", "15.00", 3);
+        String customer = registerCustomer("legacy-stock-customer@example.com");
+        UUID address = createAddress(customer);
+        addToCart(customer, product, 1);
+        String orderId = id(placeOrder(customer, "legacy-stock", address));
+        jdbcTemplate.update("update inventory set quantity = ? where product_id = ?", Integer.MAX_VALUE, product);
+
+        String cancelPath = "/api/v1/orders/" + orderId + "/cancel";
+        postJson(cancelPath, customer, Map.of())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("STOCK_LIMIT_EXCEEDED"));
+        getJson("/api/v1/orders/" + orderId, customer)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"));
+        assertThat(stock(product)).isEqualTo(Integer.MAX_VALUE);
+        assertThat(jdbcTemplate.queryForObject("select count(*) from inventory_transactions", Integer.class))
+                .isEqualTo(2);
+
+        patchJson("/api/v1/admin/inventory/" + product + "/stock", admin,
+                Map.of("delta", -1, "reason", "Make room for the restock"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.quantity").value(Integer.MAX_VALUE - 1));
+        postJson(cancelPath, customer, Map.of())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+        assertThat(stock(product)).isEqualTo(Integer.MAX_VALUE);
+        assertThat(jdbcTemplate.queryForObject("""
+                select count(*) from inventory_transactions where transaction_type = 'ORDER_RESTOCK'
+                """, Integer.class)).isEqualTo(1);
     }
 
     @Test

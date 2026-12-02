@@ -210,7 +210,7 @@ For stock adjustment, send exactly one of:
 - `delta`: a non-zero signed change.
 - `quantity`: the new absolute balance (zero or greater).
 
-A zero delta, both fields, or neither field returns `400 INVALID_STOCK_ADJUSTMENT`; an adjustment that changes nothing returns `400 NO_STOCK_CHANGE`; reducing below zero returns `409 NEGATIVE_STOCK`. A stock change writes an `ADMIN_ADJUSTMENT` ledger row. A threshold-only change does not write a ledger row.
+A zero delta, both fields, or neither field returns `400 INVALID_STOCK_ADJUSTMENT`; an adjustment that changes nothing returns `400 NO_STOCK_CHANGE`; reducing below zero returns `409 NEGATIVE_STOCK`. An increase returns `409 STOCK_LIMIT_EXCEEDED` if available stock plus units in cancellable orders would exceed `2,147,483,647`. A stock change writes an `ADMIN_ADJUSTMENT` ledger row. A threshold-only change does not write a ledger row.
 
 ## HTTP semantics
 
@@ -287,6 +287,7 @@ The rate limiter returns the same envelope with `code: "RATE_LIMIT_EXCEEDED"` an
 | `INVALID_STOCK_ADJUSTMENT` | 400 | Both/neither adjustment fields or an invalid value. |
 | `NO_STOCK_CHANGE` | 400 | Adjustment would not change stock or threshold. |
 | `NEGATIVE_STOCK` | 409 | Adjustment would reduce stock below zero. |
+| `STOCK_LIMIT_EXCEEDED` | 409 | Stock increase would exceed capacity after accounting for cancellable orders, or cancellation cannot restore legacy over-capacity stock. An admin can lower available stock and retry the cancellation. |
 | `REVIEW_ALREADY_EXISTS` | 409 | One review per customer per product. |
 | `SELF_ADMIN_CHANGE_NOT_ALLOWED` | 400 | Admin tried to demote or disable themselves. |
 | `LAST_ADMIN` | 409 | Operation would remove the last enabled administrator. |

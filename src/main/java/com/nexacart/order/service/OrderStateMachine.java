@@ -11,6 +11,7 @@ import java.util.Set;
 public final class OrderStateMachine {
 
     private static final Map<OrderStatus, Set<OrderStatus>> ALLOWED_TRANSITIONS = new EnumMap<>(OrderStatus.class);
+    private static final Set<OrderStatus> CANCELLABLE_STATUSES;
 
     static {
         ALLOWED_TRANSITIONS.put(OrderStatus.PENDING, EnumSet.of(OrderStatus.CONFIRMED, OrderStatus.CANCELLED));
@@ -19,9 +20,21 @@ public final class OrderStateMachine {
         ALLOWED_TRANSITIONS.put(OrderStatus.SHIPPED, EnumSet.of(OrderStatus.DELIVERED));
         ALLOWED_TRANSITIONS.put(OrderStatus.DELIVERED, EnumSet.noneOf(OrderStatus.class));
         ALLOWED_TRANSITIONS.put(OrderStatus.CANCELLED, EnumSet.noneOf(OrderStatus.class));
+
+        var cancellable = EnumSet.noneOf(OrderStatus.class);
+        ALLOWED_TRANSITIONS.forEach((from, targets) -> {
+            if (targets.contains(OrderStatus.CANCELLED)) {
+                cancellable.add(from);
+            }
+        });
+        CANCELLABLE_STATUSES = Set.copyOf(cancellable);
     }
 
     private OrderStateMachine() {
+    }
+
+    public static Set<OrderStatus> cancellableStatuses() {
+        return CANCELLABLE_STATUSES;
     }
 
     public static boolean canTransition(OrderStatus from, OrderStatus to) {

@@ -10,6 +10,7 @@ import com.nexacart.inventory.entity.InventoryTransaction;
 import com.nexacart.inventory.entity.InventoryTransactionType;
 import com.nexacart.inventory.repository.InventoryRepository;
 import com.nexacart.inventory.repository.InventoryTransactionRepository;
+import com.nexacart.order.service.OrderStateMachine;
 import com.nexacart.product.entity.Product;
 import com.nexacart.user.entity.User;
 import com.nexacart.user.repository.UserRepository;
@@ -92,10 +93,21 @@ public class InventoryService {
         }
 
         int previousQuantity = inventory.getQuantity();
-        int newQuantity = hasDelta ? previousQuantity + request.delta() : request.quantity();
-        if (newQuantity < 0) {
+        long requestedQuantity = hasDelta ? (long) previousQuantity + request.delta() : request.quantity();
+        if (requestedQuantity < 0) {
             throw ApiException.conflict("NEGATIVE_STOCK", "Stock cannot be reduced below zero");
         }
+        if (requestedQuantity > previousQuantity) {
+            // Checkout and cancellation move quantities between stock and orders under this same lock.
+            long reserved = inventoryRepository.sumReservedQuantity(productId, OrderStateMachine.cancellableStatuses());
+            long maxAvailable = Math.max(0L, Integer.MAX_VALUE - reserved);
+            if (requestedQuantity > maxAvailable) {
+                throw ApiException.conflict(
+                        "STOCK_LIMIT_EXCEEDED", "Set available stock to at most " + maxAvailable
+                                + " to leave room for cancellable orders");
+            }
+        }
+        int newQuantity = (int) requestedQuantity;
         boolean stockChanged = newQuantity != previousQuantity;
         boolean thresholdChanged = request.lowStockThreshold() != null
                 && request.lowStockThreshold() != inventory.getLowStockThreshold();
