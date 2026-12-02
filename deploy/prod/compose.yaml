@@ -107,7 +107,7 @@ services:
     cpus: 0.5
 
   collector:
-    image: otel/opentelemetry-collector:0.165.0
+    image: otel/opentelemetry-collector:0.166.0
     profiles: [telemetry]
     command: [--config=/etc/otelcol/config.yaml]
     environment:
