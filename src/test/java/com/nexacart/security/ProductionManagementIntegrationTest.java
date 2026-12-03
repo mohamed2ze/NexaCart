@@ -54,6 +54,9 @@ class ProductionManagementIntegrationTest extends IntegrationTestBase {
             }
             assertThat(get(client, applicationPort, "/actuator/prometheus", admin).statusCode()).isEqualTo(404);
             assertThat(get(client, applicationPort, "/v3/api-docs", null).statusCode()).isEqualTo(404);
+            assertThat(get(client, applicationPort, "/swagger-ui.html", null).statusCode()).isEqualTo(404);
+            assertThat(get(client, applicationPort, "/swagger-ui/reference/reference.css", null).statusCode())
+                    .isEqualTo(404);
         }
         assertThat(environment.getProperty("management.otlp.metrics.export.enabled")).isEqualTo("false");
         assertThat(environment.getProperty("management.tracing.export.otlp.enabled")).isEqualTo("false");

@@ -8,6 +8,7 @@ Production Java code lives in [`src/main/java/com/nexacart`](../src/main/java/co
 | `config` | Application properties, security and OpenAPI wiring, and dev seeding |
 | `security` | JWT validation, rate limiting, and security responses |
 | [`src/main/resources`](../src/main/resources) | Runtime profiles and Flyway migrations under `db/migration` |
+| [`src/main/resources/api-reference`](../src/main/resources/api-reference) | API reference layout and styles for Springdoc's Swagger UI |
 | [`src/test`](../src/test) | Tests mirrored by domain and shared fixtures under `support` |
 | [`pom.xml`](../pom.xml), [CI workflow](../.github/workflows/ci.yml) | Build, dependency versions, and automated verification |
 | [`compose.yaml`](../compose.yaml), [`Dockerfile`](../Dockerfile) | Local app and PostgreSQL stack, and the app image build |
