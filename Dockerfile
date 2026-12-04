@@ -7,7 +7,8 @@ COPY config ./config
 RUN mvn -B -q -DskipTests package
 
 FROM eclipse-temurin:21-jre-alpine
-RUN addgroup -S nexacart && adduser -S nexacart -G nexacart
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client libcrypto3 libssl3 openssl \
+    && addgroup -S nexacart && adduser -S nexacart -G nexacart
 WORKDIR /app
 COPY --chown=nexacart:nexacart --from=build /workspace/target/nexacart-1.0.0.jar app.jar
 USER nexacart
