@@ -5,6 +5,8 @@ import com.nexacart.support.IntegrationTestBase;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
@@ -33,8 +35,7 @@ class CartAndAddressIntegrationTest extends IntegrationTestBase {
                         "recipientName", "Second Person",
                         "line1", "2 Second Street",
                         "city", "Alexandria",
-                        "country", "Egypt",
-                        "defaultAddress", false
+                        "country", "Egypt"
                 ))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.defaultAddress").value(false))
@@ -53,8 +54,23 @@ class CartAndAddressIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$[1].id").value(firstId))
                 .andExpect(jsonPath("$[1].defaultAddress").value(false));
 
+        String thirdId = id(postJson("/api/v1/addresses", customer, Map.of(
+                        "recipientName", "Third Person",
+                        "line1", "3 Third Street",
+                        "city", "Giza",
+                        "country", "Egypt"
+                ))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.defaultAddress").value(false))
+                .andReturn());
+        jdbcTemplate.update("update addresses set created_at = ? where id = ?",
+                Timestamp.from(Instant.EPOCH), UUID.fromString(firstId));
+
         deleteJson("/api/v1/addresses/" + secondId, customer).andExpect(status().isNoContent());
         getJson("/api/v1/addresses/" + firstId, customer)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.defaultAddress").value(false));
+        getJson("/api/v1/addresses/" + thirdId, customer)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.defaultAddress").value(true));
     }

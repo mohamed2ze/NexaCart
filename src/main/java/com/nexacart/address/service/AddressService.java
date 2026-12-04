@@ -42,8 +42,8 @@ public class AddressService {
     @Transactional
     public AddressResponse create(UUID userId, AddressRequest request) {
         transactionLocks.acquire("nexacart.address:" + userId);
-        boolean firstAddress = addressRepository.countByUserId(userId) == 0;
-        boolean makeDefault = request.defaultAddress() == null ? firstAddress : request.defaultAddress();
+        Boolean requestedDefault = request.defaultAddress();
+        boolean makeDefault = requestedDefault == null ? !addressRepository.existsByUserId(userId) : requestedDefault;
         if (makeDefault) {
             addressRepository.clearDefaultForUser(userId);
         }
@@ -119,12 +119,10 @@ public class AddressService {
         if (addressRepository.existsByUserIdAndDefaultAddressTrue(userId)) {
             return;
         }
-        List<Address> addresses = addressRepository.findByUserIdOrderByDefaultAddressDescCreatedAtDesc(userId);
-        if (!addresses.isEmpty()) {
-            Address address = addresses.getFirst();
+        addressRepository.findFirstByUserIdOrderByCreatedAtDesc(userId).ifPresent(address -> {
             address.setDefaultAddress(true);
             addressRepository.save(address);
-        }
+        });
     }
 
     private String trimToNull(String value) {

@@ -114,7 +114,7 @@ public class DevDataSeeder implements ApplicationRunner {
     }
 
     private void seedAddress(User customer) {
-        if (customer == null || addressRepository.countByUserId(customer.getId()) > 0) {
+        if (customer == null || addressRepository.existsByUserId(customer.getId())) {
             return;
         }
         Address address = new Address();
