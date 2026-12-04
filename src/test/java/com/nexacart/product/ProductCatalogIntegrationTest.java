@@ -112,8 +112,9 @@ class ProductCatalogIntegrationTest extends IntegrationTestBase {
                         "description", "Fits the Dial%_! series", "price", "10.00", "initialStock", 3))
                 .andExpect(status().isCreated())
                 .andReturn();
-        createProduct(admin, category, "SEARCH-3", "Dial 20A! Kit", "10.00", 3);
-        UUID inactive = createProduct(admin, category, "SEARCH-4", "Dial%_! Outlet", "10.00", 3);
+        UUID withoutPercent = createProduct(admin, category, "SEARCH-3", "Dial 20_! Kit", "10.00", 3);
+        createProduct(admin, category, "SEARCH-4", "Dial%A! Kit", "10.00", 3);
+        UUID inactive = createProduct(admin, category, "SEARCH-5", "Dial%_! Outlet", "10.00", 3);
         deleteJson("/api/v1/admin/products/" + inactive, admin).andExpect(status().isNoContent());
 
         mockMvc.perform(get("/api/v1/products").param("search", "  dIAL%_!  "))
@@ -121,6 +122,7 @@ class ProductCatalogIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.totalElements").value(3))
                 .andExpect(jsonPath("$.content[*].id").value(containsInAnyOrder(
                         byName.toString(), bySku.toString(), id(described))));
+        deleteJson("/api/v1/admin/products/" + withoutPercent, admin).andExpect(status().isNoContent());
         mockMvc.perform(get("/api/v1/admin/products").header("Authorization", "Bearer " + admin)
                         .param("categoryId", category.toString()).param("status", "INACTIVE")
                         .param("search", "dIAL%_!"))
