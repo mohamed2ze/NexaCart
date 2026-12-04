@@ -278,8 +278,10 @@ or retry cancellation through the API.
 1. `mvn -B clean verify`: PostgreSQL tests, Checkstyle 3.6.0 / engine 14.4.0, SpotBugs 4.10.5.0,
    JaCoCo 0.8.16 (84% line / 69% branch gates), packaged JAR and CycloneDX 2.9.3 JSON SBOM.
 2. Validate both Compose files, build `nexacart:ci`, and scan **that actual image** with Trivy 0.76.2.
-   Also scan filesystem dependencies, secrets and misconfigurations. HIGH/CRITICAL gates include
-   **unfixed** findings; nothing is hidden by `ignore-unfixed`. Full JSON/table/SARIF reports retain all severities.
+   The filesystem scan reuses the verification job's Maven cache to resolve dependencies and checks
+   secrets and misconfigurations. The image and filesystem scans each produce their own reports and
+   enforce a HIGH/CRITICAL gate that includes **unfixed** findings. Full JSON/table/SARIF reports
+   retain all severities.
 3. OSV-Scanner action 2.7.0 scans POM and resolved SBOM and fails on **any** known vulnerability
    (scanner's nonzero exit default, equivalent to `fail-on-vuln: true`), including full PR/fork scans.
 4. OWASP Dependency-Check 13.0.0 uses the `security` Maven profile, fails on CVSS **>= 7.0**, and

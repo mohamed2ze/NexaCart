@@ -159,14 +159,35 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build container image
-        run: docker build --tag nexacart:ci .
       - run: mkdir -p reports
+      - name: Set up Trivy
+        id: trivy-setup
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
+        with:
+          version: v0.76.2
+          cache: true
+      - name: Build container image
+        id: image-build
+        run: docker build --tag nexacart:ci .
+      - name: Restore Maven dependencies for filesystem scanning
+        id: maven-setup
+        if: "!cancelled() && steps.trivy-setup.outcome == 'success'"
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Resolve Maven dependencies
+        id: maven-dependencies
+        if: "!cancelled() && steps.maven-setup.outcome == 'success'"
+        run: mvn -B dependency:resolve
       - name: Filesystem vulnerability, secret and misconfiguration report
+        id: scan-fs
+        if: "!cancelled() && steps.maven-dependencies.outcome == 'success'"
         # Immutable, verified post-incident release. See OPERATIONS.md for pin provenance.
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          version: v0.76.2
+          skip-setup-trivy: true
           scan-type: fs
           scanners: vuln,secret,misconfig
           scan-ref: .
@@ -175,9 +196,10 @@ jobs:
           exit-code: "0" # Collect ALL severities; the explicit gates below enforce HIGH/CRITICAL.
           ignore-unfixed: false
       - name: Container report (including unfixed vulnerabilities)
+        id: scan-image
+        if: "!cancelled() && steps.image-build.outcome == 'success'"
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          version: v0.76.2
           skip-setup-trivy: true
           image-ref: nexacart:ci
           scanners: vuln
@@ -185,17 +207,20 @@ jobs:
           output: reports/trivy-image.json
           exit-code: "0"
           ignore-unfixed: false
-      - name: Convert full findings to SARIF and tables
+      - name: Convert filesystem findings and enforce the HIGH/CRITICAL gate
+        if: "!cancelled() && steps.scan-fs.outcome == 'success'"
         run: |
+          test -s reports/trivy-fs.json
           trivy convert --format sarif --output reports/trivy-fs.sarif reports/trivy-fs.json
           trivy convert --scanners vuln,secret,misconfig --format table --output reports/trivy-fs.txt reports/trivy-fs.json
+          trivy convert --scanners vuln,secret,misconfig --format table --severity HIGH,CRITICAL --exit-code 1 reports/trivy-fs.json
+      - name: Convert container findings and enforce the HIGH/CRITICAL gate
+        if: "!cancelled() && steps.scan-image.outcome == 'success'"
+        run: |
+          test -s reports/trivy-image.json
           trivy convert --format sarif --output reports/trivy-image.sarif reports/trivy-image.json
           trivy convert --scanners vuln --format table --output reports/trivy-image.txt reports/trivy-image.json
-      - name: Filesystem HIGH/CRITICAL gate
-        run: trivy convert --scanners vuln,secret,misconfig --format table --severity HIGH,CRITICAL --exit-code 1 reports/trivy-fs.json
-      - name: Container HIGH/CRITICAL gate
-        if: "!cancelled()"
-        run: trivy convert --scanners vuln --format table --severity HIGH,CRITICAL --exit-code 1 reports/trivy-image.json
+          trivy convert --scanners vuln --format table --severity HIGH,CRITICAL --exit-code 1 reports/trivy-image.json
       - name: Upload full container/filesystem reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
