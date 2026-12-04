@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -21,17 +22,22 @@ class MonetaryBoundaryIntegrationTest extends IntegrationTestBase {
         var address = createAddress(customer);
         addToCart(customer, product, 1000);
         var order = placeOrder(customer, "maximum-price-quantity", address);
+        UUID orderId = UUID.fromString(id(order));
         assertThat(decimal(order, "$.items[0].lineTotal")).isEqualByComparingTo("9999999999990.00");
         assertThat(decimal(order, "$.subtotal")).isEqualByComparingTo("9999999999990.00");
         assertThat(decimal(order, "$.totalAmount")).isEqualByComparingTo("9999999999990.00");
-        assertThat(jdbcTemplate.queryForObject("select line_total from order_items", BigDecimal.class))
+        assertThat(jdbcTemplate.queryForObject(
+                "select line_total from order_items where order_id = ?", BigDecimal.class, orderId))
                 .isEqualByComparingTo("9999999999990.00");
-        postJson("/api/v1/orders/" + id(order) + "/payments", customer, Map.of()).andExpect(status().isCreated());
-        assertThat(jdbcTemplate.queryForObject("select amount from payments", BigDecimal.class))
+        var payment = postJson("/api/v1/orders/" + orderId + "/payments", customer, Map.of())
+                .andExpect(status().isCreated()).andReturn();
+        assertThat(jdbcTemplate.queryForObject(
+                "select amount from payments where id = ?", BigDecimal.class, UUID.fromString(id(payment))))
                 .isEqualByComparingTo("9999999999990.00");
         assertThat(jdbcTemplate.queryForObject("""
                 select numeric_precision from information_schema.columns
-                where table_name = 'order_items' and column_name = 'line_total'
+                where table_schema = current_schema()
+                    and table_name = 'order_items' and column_name = 'line_total'
                 """, Integer.class)).isEqualTo(18);
     }
 
@@ -47,7 +53,8 @@ class MonetaryBoundaryIntegrationTest extends IntegrationTestBase {
         addToCart(customer, extra, 1);
         var exact = placeOrder(customer, "exact-cap", address);
         assertThat(decimal(exact, "$.totalAmount")).isEqualByComparingTo("9999999999999.99");
-        assertThat(jdbcTemplate.queryForObject("select total_amount from orders", BigDecimal.class))
+        assertThat(jdbcTemplate.queryForObject(
+                "select total_amount from orders where id = ?", BigDecimal.class, UUID.fromString(id(exact))))
                 .isEqualByComparingTo("9999999999999.99");
         addToCart(customer, expensive, 1000);
         addToCart(customer, extra, 1);
