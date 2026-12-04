@@ -19,6 +19,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
@@ -53,8 +55,11 @@ public class SecurityConfig {
     public JwtDecoder jwtDecoder(JwtService jwtService, JwtTokenValidator tokenValidator,
                                  NexaCartProperties properties) {
         NimbusJwtDecoder decoder = jwtService.createDecoder();
-        decoder.setJwtValidator(new org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefaultWithIssuer(properties.getSecurity().getJwt().getIssuer()),
+        JwtTimestampValidator timestamps = new JwtTimestampValidator(JwtService.ALLOWED_CLOCK_SKEW);
+        timestamps.setAllowEmptyExpiryClaim(false);
+        decoder.setJwtValidator(JwtValidators.createDefaultWithValidators(
+                timestamps,
+                new JwtIssuerValidator(properties.getSecurity().getJwt().getIssuer()),
                 tokenValidator
         ));
         return decoder;

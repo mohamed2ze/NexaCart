@@ -226,27 +226,36 @@ class AuthIntegrationTest extends IntegrationTestBase {
 
     @Test
     void expiredSignedTokenIsRejected() throws Exception {
-        String customer = registerCustomer("expired-token@example.com");
-        UUID customerId = userId(customer);
+        Instant now = Instant.now();
+        assertSignedTokenIsRejected("expired-token@example.com", now.minusSeconds(600), now.minusSeconds(300));
+    }
+
+    @Test
+    void signedTokenRequiresExpiry() throws Exception {
+        assertSignedTokenIsRejected("missing-expiry@example.com", Instant.now(), null);
+    }
+
+    private void assertSignedTokenIsRejected(String email, Instant issuedAt, Instant expiresAt) throws Exception {
+        UUID customerId = userId(registerCustomer(email));
         SecretKey key = new SecretKeySpec(
                 Base64.getDecoder().decode("bmV4YWNhcnQtdGVzdC1zZWNyZXQtMDEyMzQ1Njc4OWFiY2RlZg=="),
                 "HmacSHA256"
         );
         NimbusJwtEncoder encoder = new NimbusJwtEncoder(new ImmutableSecret<>(key));
-        Instant now = Instant.now();
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
                 .issuer("nexacart-test")
                 .subject(customerId.toString())
-                .issuedAt(now.minusSeconds(600))
-                .expiresAt(now.minusSeconds(300))
-                .id(UUID.randomUUID().toString())
-                .build();
-        String expiredToken = encoder.encode(JwtEncoderParameters.from(
+                .issuedAt(issuedAt)
+                .id(UUID.randomUUID().toString());
+        if (expiresAt != null) {
+            claims.expiresAt(expiresAt);
+        }
+        String token = encoder.encode(JwtEncoderParameters.from(
                 JwsHeader.with(MacAlgorithm.HS256).build(),
-                claims
+                claims.build()
         )).getTokenValue();
 
-        getJson("/api/v1/users/me", expiredToken)
+        getJson("/api/v1/users/me", token)
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }

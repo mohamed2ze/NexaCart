@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
@@ -21,6 +22,8 @@ import java.util.UUID;
 
 @Service
 public final class JwtService {
+
+    public static final Duration ALLOWED_CLOCK_SKEW = Duration.ofSeconds(60);
 
     private final String issuer;
     private final long ttlSeconds;

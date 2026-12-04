@@ -254,9 +254,9 @@ For a real provider, add signature-verified webhooks, provider event IDs with a 
 
 - **Password storage:** BCrypt cost 12.
 - **Token format:** HMAC-SHA256 JWT with issuer, subject, `jti`, issue/expiry, email, and roles claims.
-- **Validation:** Spring Security's Nimbus decoder plus issuer/expiry validators, revocation lookup, and current account-state lookup.
+- **Validation:** Spring Security's Nimbus decoder checks the issuer and requires an expiry. NexaCart checks revocations and current account state.
 - **Authority source:** current database role, not the token's role claim.
-- **Logout:** inserts the current `jti` into `revoked_tokens` using PostgreSQL `ON CONFLICT DO NOTHING`. The insert is idempotent at the database level, but a revoked token is rejected by the validator, so repeating logout with the same token returns `401`. A scheduled job removes expired rows.
+- **Logout:** inserts the current `jti` into `revoked_tokens` using PostgreSQL `ON CONFLICT DO NOTHING`. The insert is idempotent at the database level, but a revoked token is rejected by the validator, so repeating logout with the same token returns `401`. The hourly cleanup retains revocations through the decoder's 60-second clock-skew allowance after expiry.
 - **Statelessness:** no HTTP session or auth cookie; CSRF disabled as a consequence. This must be revisited if cookie authentication is introduced.
 - **CORS:** explicit origins from configuration; no wildcard. Allowed headers are `Authorization`, `Content-Type`, and `Idempotency-Key`; `Location` is exposed.
 - **Rate limiting:** the security filter applies separate IP buckets to login and registration using the canonical request path. Login also has a per-email bucket after request binding. See [settings and window behavior](OPERATIONS.md#authentication-rate-limiting).
