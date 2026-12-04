@@ -1,15 +1,27 @@
 package com.nexacart.review;
 
 import com.nexacart.support.IntegrationTestBase;
+import com.nexacart.support.PostgresLocks;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class ReviewIntegrationTest extends IntegrationTestBase {
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Test
     void onlyVerifiedPurchasersCanReviewAndAverageIsRecalculated() throws Exception {
@@ -96,6 +108,41 @@ class ReviewIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.reviewCount").value(0))
                 .andExpect(jsonPath("$.averageRating").value(0.00));
+    }
+
+    @Test
+    void concurrentReviewsReturnTheSameConflictCodeAsSequentialDuplicates() throws Exception {
+        String admin = createAdmin("review-race-admin@example.com");
+        UUID category = createCategory(admin, "Concurrent Reviews");
+        UUID product = createProduct(admin, category, "REV-RACE", "Reviewed Product", "35.00", 10);
+        String buyer = registerCustomer("review-race-buyer@example.com");
+        UUID address = createAddress(buyer);
+        addToCart(buyer, product, 1);
+        moveToDelivered(admin, id(placeOrder(buyer, "review-race-order", address)));
+        String path = "/api/v1/products/" + product + "/reviews";
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var submissions = new TransactionTemplate(transactionManager).execute(transaction -> {
+                // Let both requests finish their eligibility and duplicate queries before either inserts.
+                jdbcTemplate.execute("lock table reviews in share mode");
+                var first = executor.submit(() -> postJson(path, buyer, Map.of("rating", 5)).andReturn());
+                var second = executor.submit(() -> postJson(path, buyer, Map.of("rating", 4)).andReturn());
+                PostgresLocks.awaitTwoReviewInsertWaiters(jdbcTemplate);
+                return List.of(first, second);
+            });
+            assertThat(submissions).isNotNull();
+            var responses = List.of(submissions.getFirst().get(10, TimeUnit.SECONDS),
+                    submissions.getLast().get(10, TimeUnit.SECONDS));
+            assertThat(responses).extracting(result -> result.getResponse().getStatus())
+                    .containsExactlyInAnyOrder(201, 409);
+            MvcResult conflict = responses.stream().filter(result -> result.getResponse().getStatus() == 409)
+                    .findFirst().orElseThrow();
+            jsonPath("$.code").value("REVIEW_ALREADY_EXISTS").match(conflict);
+        }
+
+        getJson(path, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.reviewCount").value(1))
+                .andExpect(jsonPath("$.reviews.content[0].verifiedPurchase").value(true));
     }
 
     private void moveToDelivered(String admin, String orderId) throws Exception {

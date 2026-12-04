@@ -12,6 +12,8 @@ import com.nexacart.review.dto.ReviewResponse;
 import com.nexacart.review.entity.Review;
 import com.nexacart.review.repository.ReviewRepository;
 import com.nexacart.user.repository.UserRepository;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -27,6 +29,7 @@ import java.util.UUID;
 public class ReviewService {
 
     private static final int MAX_PAGE_SIZE = 100;
+    private static final String UNIQUE_PRODUCT_USER_CONSTRAINT = "uq_reviews_product_user";
 
     private final ReviewRepository reviewRepository;
     private final ProductRepository productRepository;
@@ -73,7 +76,7 @@ public class ReviewService {
             );
         }
         if (reviewRepository.existsByProductIdAndUserId(productId, userId)) {
-            throw ApiException.conflict("REVIEW_ALREADY_EXISTS", "You have already reviewed this product");
+            throw duplicateReview();
         }
         Review review = new Review();
         review.setProduct(product);
@@ -82,7 +85,15 @@ public class ReviewService {
         review.setTitle(trimToNull(request.title()));
         review.setComment(trimToNull(request.comment()));
         review.setVerifiedPurchase(true);
-        return ReviewResponse.from(reviewRepository.saveAndFlush(review));
+        try {
+            return ReviewResponse.from(reviewRepository.saveAndFlush(review));
+        } catch (DataIntegrityViolationException ex) {
+            if (ex.getCause() instanceof ConstraintViolationException violation
+                    && UNIQUE_PRODUCT_USER_CONSTRAINT.equals(violation.getConstraintName())) {
+                throw duplicateReview();
+            }
+            throw ex;
+        }
     }
 
     @Transactional
@@ -100,6 +111,10 @@ public class ReviewService {
         Review review = reviewRepository.findByIdAndUserId(reviewId, userId)
                 .orElseThrow(() -> ApiException.notFound("REVIEW_NOT_FOUND", "Review not found"));
         reviewRepository.delete(review);
+    }
+
+    private ApiException duplicateReview() {
+        return ApiException.conflict("REVIEW_ALREADY_EXISTS", "You have already reviewed this product");
     }
 
     private Product getPublicProduct(UUID productId) {

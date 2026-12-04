@@ -11,6 +11,14 @@ public final class PostgresLocks {
     }
 
     public static void awaitTwoOrderLockWaiters(JdbcTemplate jdbcTemplate) {
+        awaitTwoLockWaiters(jdbcTemplate, "% from orders %for%update%", "the order lock");
+    }
+
+    public static void awaitTwoReviewInsertWaiters(JdbcTemplate jdbcTemplate) {
+        awaitTwoLockWaiters(jdbcTemplate, "%insert into reviews %", "the review insert");
+    }
+
+    private static void awaitTwoLockWaiters(JdbcTemplate jdbcTemplate, String queryPattern, String operation) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (System.nanoTime() < deadline) {
             jdbcTemplate.execute("select pg_stat_clear_snapshot()");
@@ -18,13 +26,13 @@ public final class PostgresLocks {
                     select count(*) from pg_stat_activity
                     where datname = current_database()
                       and wait_event_type = 'Lock'
-                      and query ilike '% from orders %for%update%'
-                    """, Integer.class);
+                      and query ilike ?
+                    """, Integer.class, queryPattern);
             if (Integer.valueOf(2).equals(blocked)) {
                 return;
             }
             LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
         }
-        throw new AssertionError("Both requests must reach the order lock before it is released");
+        throw new AssertionError("Both requests must reach " + operation + " before the lock is released");
     }
 }
