@@ -56,7 +56,7 @@ public class CategoryService {
         }
         Category category = new Category();
         category.setName(name);
-        category.setSlug(uniqueSlug(name));
+        category.setSlug(SlugUtil.uniqueSlug(name, categoryRepository::existsBySlug));
         category.setDescription(trimToNull(request.description()));
         category.setActive(request.active() == null || request.active());
         return CategoryResponse.from(categoryRepository.save(category));
@@ -72,7 +72,7 @@ public class CategoryService {
         boolean nameChanged = !category.getName().equalsIgnoreCase(name);
         category.setName(name);
         if (nameChanged) {
-            category.setSlug(uniqueSlug(name));
+            category.setSlug(SlugUtil.uniqueSlug(name, categoryRepository::existsBySlug));
         }
         category.setDescription(trimToNull(request.description()));
         if (request.active() != null) {
@@ -92,15 +92,6 @@ public class CategoryService {
     public Category getRequired(UUID categoryId) {
         return categoryRepository.findById(categoryId)
                 .orElseThrow(() -> ApiException.notFound("CATEGORY_NOT_FOUND", "Category not found"));
-    }
-
-    private String uniqueSlug(String name) {
-        String base = SlugUtil.slugify(name);
-        String candidate = base;
-        while (categoryRepository.existsBySlug(candidate)) {
-            candidate = base + "-" + UUID.randomUUID().toString().substring(0, 8);
-        }
-        return candidate;
     }
 
     private String trimToNull(String value) {

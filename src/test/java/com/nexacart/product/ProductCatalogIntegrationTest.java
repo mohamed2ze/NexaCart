@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,9 +21,31 @@ class ProductCatalogIntegrationTest extends IntegrationTestBase {
         getJson("/api/v1/products/" + productId, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sku").value("AUD-001"))
+                .andExpect(jsonPath("$.slug").value("studio-headphones"))
                 .andExpect(jsonPath("$.stockQuantity").value(12))
                 .andExpect(jsonPath("$.available").value(true))
                 .andExpect(jsonPath("$.category.id").value(categoryId.toString()));
+    }
+
+    @Test
+    void generatedSlugsKeepTheirFormatWhenNamesNormalizeToTheSameValue() throws Exception {
+        String admin = createAdmin("slug-admin@example.com");
+        UUID category = createCategory(admin, "Audio Gear");
+        UUID renamedCategory = createCategory(admin, "Spare");
+        putJson("/api/v1/admin/categories/" + renamedCategory, admin, Map.of("name", "Audio & Gear"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slug").value(matchesPattern("audio-gear-[0-9a-f]{8}")));
+
+        UUID original = createProduct(admin, category, "SLUG-1", "Studio Headphones", "12.00", 2);
+        UUID duplicate = createProduct(admin, category, "SLUG-2", "Studio Headphones", "12.00", 2);
+        getJson("/api/v1/products/" + duplicate, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slug").value(matchesPattern("studio-headphones-[0-9a-f]{8}")));
+        putJson("/api/v1/admin/products/" + original, admin, Map.of(
+                        "categoryId", category, "sku", "SLUG-1", "name", "Travel Headphones",
+                        "price", "12.00", "status", "ACTIVE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slug").value("studio-headphones"));
     }
 
     @Test

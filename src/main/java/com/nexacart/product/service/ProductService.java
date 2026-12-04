@@ -113,7 +113,7 @@ public class ProductService {
         product.setCategory(category);
         product.setName(request.name().trim());
         product.setSku(sku);
-        product.setSlug(uniqueSlug(request.name()));
+        product.setSlug(SlugUtil.uniqueSlug(request.name(), productRepository::existsBySlug));
         product.setDescription(trimToNull(request.description()));
         product.setPrice(normalizePrice(request.price()));
         product.setStatus(ProductStatus.ACTIVE);
@@ -205,15 +205,6 @@ public class ProductService {
             throw ApiException.badRequest("INVALID_PRICE", "Price cannot be negative");
         }
         return price.setScale(2, java.math.RoundingMode.HALF_UP);
-    }
-
-    private String uniqueSlug(String name) {
-        String base = SlugUtil.slugify(name);
-        String candidate = base;
-        while (productRepository.existsBySlug(candidate)) {
-            candidate = base + "-" + UUID.randomUUID().toString().substring(0, 8);
-        }
-        return candidate;
     }
 
     private String trimToNull(String value) {
