@@ -18,7 +18,7 @@ NexaCart is a modular Spring Boot monolith covering:
 
 ## Verification snapshot
 
-For this revision:
+At the time of handoff:
 
 - `mvn clean verify` passes with **99 test methods across 24 test classes, 0 failures, 0 errors,
   0 skipped** against PostgreSQL 17 via Testcontainers (no H2 or embedded fallback).
@@ -33,7 +33,7 @@ Full-stack runtime behavior (login, catalog, order, payment, review) is exercise
 ## Key decisions
 
 - **Pessimistic inventory locking** was chosen over optimistic retries because checkout must atomically validate and mutate multiple stock rows and record exact previous/new quantities for the audit ledger.
-- **Stock is deducted at order creation**, preventing overselling while payment is pending. Abandoned pending orders hold stock until cancelled; an expiration job is future work.
+- **Stock is deducted at order creation**, preventing overselling while payment is pending. See [unpaid order expiry](OPERATIONS.md#unpaid-order-expiry) for when abandoned orders release stock automatically.
 - **The cart row is locked before the idempotency re-check and inventory locks**, serializing duplicate retries and cart mutations.
 - **Checkout loads cart items without fetching inventory entities before the lock query**, avoiding stale Hibernate version conflicts.
 - **JWT role claims are not used for authorization.** Authorities are resolved from the current database account, closing the role-change window without issuing new tokens.
@@ -47,10 +47,9 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the full rationale and trade-offs.
 
 - No real payment provider: add signed raw-body webhooks, provider event deduplication, asynchronous refunds, and reconciliation.
 - No refresh tokens, email verification, password reset, MFA, or email/SMS notifications.
-- No scheduled expiration for unpaid pending orders; stock remains reserved until cancellation.
 - Rate limiting is in-memory and per-instance; distributed deployments need Redis or an API gateway.
 - No discount/promotion engine, product variants, per-warehouse stock, or admin review moderation.
 - Search uses PostgreSQL trigram-indexed `LIKE`, not a dedicated search engine.
 - The production profile expects external database credentials and JWT secret and has not been exercised against a real payment provider or hosting platform.
 
-See [OPERATIONS.md](OPERATIONS.md#known-limitations) for the canonical limitations list and [OPERATIONS.md#potential-future-improvements](OPERATIONS.md#potential-future-improvements) for suggested work.
+See the [current limitations](OPERATIONS.md#known-limitations) and [potential future improvements](OPERATIONS.md#potential-future-improvements).

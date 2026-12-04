@@ -148,9 +148,9 @@ Without the `dev` profile, seeding and the payment simulator remain disabled.
 Seeding runs only with `dev & !prod & !production` and `nexacart.seed.enabled=true`, idempotently by
 email/SKU. Production startup rejects enabled seeding or simulation. It creates:
 
-- An administrator from `NEXACART_ADMIN_EMAIL` / `NEXACART_ADMIN_PASSWORD` (only if the password is non-empty).
+- An administrator from `NEXACART_ADMIN_EMAIL` / `NEXACART_ADMIN_PASSWORD` when the password is non-blank.
 - Customers `customer1@nexacart.local` and `customer2@nexacart.local` with `NEXACART_SEED_CUSTOMER_PASSWORD`.
-- One default address for `customer1`.
+- One default address for `customer1` if the account has no addresses.
 - Four categories and twelve products with varying stock levels and low-stock thresholds.
 
 With the example `.env.example` values:
@@ -161,7 +161,7 @@ With the example `.env.example` values:
 | Customer | `customer1@nexacart.local` | `Customer123!` |
 | Customer | `customer2@nexacart.local` | `Customer123!` |
 
-These credentials are explicitly development-only. No administrator is created automatically outside `dev`, and the seeder never logs passwords.
+Use these credentials only for local development. The seeder leaves existing accounts in place, including their passwords. Follow the [first checkout walkthrough](DEVELOPMENT.md#try-a-first-checkout) to exercise the API with the seeded data.
 
 ## Endpoints and API documentation
 

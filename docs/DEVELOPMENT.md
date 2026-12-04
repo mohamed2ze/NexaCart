@@ -2,6 +2,35 @@
 
 Use the [quick start](../README.md#quick-start) to run the application and [Project structure](PROJECT_STRUCTURE.md) to find the files you need.
 
+## Try a first checkout
+
+Start the app with the default `dev` seed settings on a fresh local database. These commands use `curl`, `jq`, and `openssl`. Change `base_url` if the app uses a different host port. The [seed data guide](OPERATIONS.md#development-accounts-and-seed-data) lists the customer accounts and explains how to configure their password.
+
+Log in as the seeded customer with a shipping address, pick one available product, and add it to the cart. The last command prints `true` when the cart is ready for checkout.
+
+```bash
+base_url=http://127.0.0.1:8080/api/v1
+token=$(curl -fsS "$base_url/auth/login" -H 'Content-Type: application/json' \
+  -d '{"email":"customer1@nexacart.local","password":"Customer123!"}' | jq -er '.accessToken')
+product_id=$(curl -fsS "$base_url/products?available=true&size=1" | jq -er '.content[0].id')
+address_id=$(curl -fsS "$base_url/addresses" -H "Authorization: Bearer $token" | jq -er '.[0].id')
+
+curl -fsS "$base_url/cart/items" -H "Authorization: Bearer $token" \
+  -H 'Content-Type: application/json' -d "{\"productId\":\"$product_id\",\"quantity\":1}" |
+  jq -e '.checkoutReady'
+```
+
+Create an order. Expect HTTP `201` and a JSON response with the order ID, a `PENDING` status, and its total and currency. For a retry, rerun the `curl` command using the existing `checkout_key` to get back the same order.
+
+```bash
+checkout_key="local-$(openssl rand -hex 16)"
+curl -fsS "$base_url/orders" -H "Authorization: Bearer $token" \
+  -H "Idempotency-Key: $checkout_key" -H 'Content-Type: application/json' \
+  -d "{\"addressId\":\"$address_id\"}" | jq '{id, status, totalAmount, currency}'
+```
+
+See the [order API reference](API.md#orders) for retrieval and cancellation and the [payments reference](API.md#payments) for the development simulator.
+
 ## Service and API changes
 
 - Keep HTTP mapping in controllers, business rules and transactions in services, and data access in repositories. Validate request records and map response records inside the transaction where needed. Open-in-view is disabled.

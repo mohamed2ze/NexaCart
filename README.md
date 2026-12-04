@@ -14,35 +14,44 @@ NexaCart is a Java 21 and Spring Boot e-commerce REST API backed by PostgreSQL 1
 
 ### Option A: Full Docker Compose stack
 
+On a fresh checkout, create `.env` with a generated JWT secret. The command refuses to overwrite an existing `.env`.
+
 ```bash
-cp .env.example .env
-sed -i "s|^NEXACART_JWT_SECRET=.*|NEXACART_JWT_SECRET=$(openssl rand -base64 48)|" .env
-docker compose up --build
+(
+  umask 077
+  set -C
+  jwt_secret=$(openssl rand -base64 48) || exit 1
+  sed "s|^NEXACART_JWT_SECRET=.*|NEXACART_JWT_SECRET=$jwt_secret|" .env.example > .env
+)
+docker compose up --build --wait
 ```
 
-The app waits for PostgreSQL and starts at <http://localhost:8080>. Both app and database ports bind **only to 127.0.0.1**; the local stack is not exposed to your network. Stop it with `docker compose down`; `docker compose down -v` also deletes the local database volume.
+Compose waits for PostgreSQL and the app health check. Both services bind to `127.0.0.1`. The app uses port `8080` unless you set `APP_PORT` in `.env`. Stop the stack with `docker compose down`.
 
 ### Option B: Maven with a local PostgreSQL container
 
 ```bash
-docker compose up -d postgres
+docker compose up --wait postgres
 export NEXACART_JWT_SECRET="$(openssl rand -base64 48)"
-export NEXACART_ADMIN_PASSWORD="ChangeMe_Admin_Dev_123!"
-export NEXACART_SEED_CUSTOMER_PASSWORD="Customer123!"
-SPRING_PROFILES_ACTIVE=dev mvn spring-boot:run
+SPRING_PROFILES_ACTIVE=dev SERVER_ADDRESS=127.0.0.1 mvn spring-boot:run
 ```
 
-The `dev` profile enables the payment simulator and idempotent sample data. The application refuses to start without a valid `NEXACART_JWT_SECRET` (Base64, at least 32 decoded bytes). If startup or container health fails, see [Troubleshooting](docs/TROUBLESHOOTING.md).
+If you customize the database port or credentials in Compose, set `DB_URL`, `DB_USER`, and `DB_PASSWORD` in the Maven shell to match. Change the host-run app port with `SERVER_PORT`. See [port and startup troubleshooting](docs/TROUBLESHOOTING.md#startup-and-configuration).
 
-[Seeded accounts and sample data](docs/OPERATIONS.md#development-accounts-and-seed-data) are available in the development profile.
+Both paths require a Base64 JWT secret that decodes to at least 32 bytes. By default, `dev` enables the payment simulator and seeds customers and catalog data. To seed an administrator, supply `NEXACART_ADMIN_PASSWORD` in `.env` for Compose or export it in the Maven shell. See [development accounts and seed data](docs/OPERATIONS.md#development-accounts-and-seed-data).
 
-Once running:
+Check readiness on the app's host port before using the seeded data. Expect the JSON `status` field to be `UP`.
+
+```bash
+curl --fail --silent --show-error http://127.0.0.1:8080/actuator/health/readiness
+```
 
 - Interactive API reference: <http://localhost:8080/swagger-ui.html>
 - OpenAPI JSON: <http://localhost:8080/v3/api-docs>
-- Health: <http://localhost:8080/actuator/health>
 
 ## API and checkout
+
+Use the [first checkout walkthrough](docs/DEVELOPMENT.md#try-a-first-checkout) to log in as a seeded customer, add an item to the cart, and place an order.
 
 Select **Orders** in the API reference sidebar to see the endpoints for creating, viewing, and cancelling orders. Use **Authorize** to enter a bearer token and **Try it out** to send requests. See the [order API reference](docs/API.md#orders) for request headers and examples.
 
