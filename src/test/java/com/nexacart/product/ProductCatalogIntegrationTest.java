@@ -6,7 +6,9 @@ import org.junit.jupiter.api.Test;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -97,6 +99,34 @@ class ProductCatalogIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].sku").value("AUD-200"));
+    }
+
+    @Test
+    void searchTreatsPatternPunctuationAsLiteralText() throws Exception {
+        String admin = createAdmin("literal-search@example.com");
+        UUID category = createCategory(admin, "Search Punctuation");
+        UUID byName = createProduct(admin, category, "SEARCH-1", "Dial%_! Kit", "10.00", 3);
+        UUID bySku = createProduct(admin, category, "DIAL%_!", "Replacement Kit", "10.00", 3);
+        var described = postJson("/api/v1/admin/products", admin, Map.of(
+                        "categoryId", category, "sku", "SEARCH-2", "name", "Adapter",
+                        "description", "Fits the Dial%_! series", "price", "10.00", "initialStock", 3))
+                .andExpect(status().isCreated())
+                .andReturn();
+        createProduct(admin, category, "SEARCH-3", "Dial 20A! Kit", "10.00", 3);
+        UUID inactive = createProduct(admin, category, "SEARCH-4", "Dial%_! Outlet", "10.00", 3);
+        deleteJson("/api/v1/admin/products/" + inactive, admin).andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/v1/products").param("search", "  dIAL%_!  "))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.content[*].id").value(containsInAnyOrder(
+                        byName.toString(), bySku.toString(), id(described))));
+        mockMvc.perform(get("/api/v1/admin/products").header("Authorization", "Bearer " + admin)
+                        .param("categoryId", category.toString()).param("status", "INACTIVE")
+                        .param("search", "dIAL%_!"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(inactive.toString()));
     }
 
     @Test

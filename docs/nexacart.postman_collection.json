@@ -138,6 +138,7 @@
           "name": "Search products",
           "request": {
             "method": "GET",
+            "description": "Add the optional search query parameter to match a literal substring of the product name, description, or SKU, ignoring case.",
             "url": "{{baseUrl}}/api/v1/products?page=0&size=20&sort=price,asc&available=true"
           }
         },

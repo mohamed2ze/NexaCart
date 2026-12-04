@@ -117,7 +117,7 @@ All paths below are relative to `/api/v1`.
 
 | Parameter | Meaning |
 |---|---|
-| `search` | Case-insensitive contains match on product name, description, and SKU. |
+| `search` | Case-insensitive literal substring match on product name, description, and SKU. URL-encode punctuation as needed, for example `search=50%25` matches `50%`. |
 | `categoryId` | Restrict to a category. |
 | `minPrice`, `maxPrice` | Inclusive price bounds. `minPrice` greater than `maxPrice` returns `400 INVALID_PRICE_RANGE`. |
 | `available` | `true` for stock greater than zero; `false` for zero or missing inventory. |

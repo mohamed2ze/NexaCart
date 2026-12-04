@@ -10,6 +10,8 @@ import java.util.UUID;
 
 public final class ProductSpecifications {
 
+    private static final char LIKE_ESCAPE = '!';
+
     private ProductSpecifications() {
     }
 
@@ -24,11 +26,16 @@ public final class ProductSpecifications {
         if (term == null || term.isBlank()) {
             return null;
         }
-        String pattern = "%" + term.trim().toLowerCase() + "%";
+        String escape = String.valueOf(LIKE_ESCAPE);
+        String literal = term.trim().toLowerCase()
+                .replace(escape, escape + escape)
+                .replace("%", escape + "%")
+                .replace("_", escape + "_");
+        String pattern = "%" + literal + "%";
         return (root, query, cb) -> cb.or(
-                cb.like(cb.lower(root.get("name")), pattern),
-                cb.like(cb.lower(root.get("description")), pattern),
-                cb.like(cb.lower(root.get("sku")), pattern)
+                cb.like(cb.lower(root.get("name")), pattern, LIKE_ESCAPE),
+                cb.like(cb.lower(root.get("description")), pattern, LIKE_ESCAPE),
+                cb.like(cb.lower(root.get("sku")), pattern, LIKE_ESCAPE)
         );
     }
 
